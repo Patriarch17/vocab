@@ -3,7 +3,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),vm=require('node:vm');
 const E=global.Vocab=require('./engine.js'),{Store,Cloud,pack,unpack}=require('./storage.js');
-const base=require('./vocab.json'),cards=base.flatMap(u=>u.cards),check=s=>E.validate(s,base);
+const raw=require('./vocab.json'),base=E.course(raw),cards=base.flatMap(u=>u.cards),check=s=>E.validate(s,raw);
 const start='2026-12-28',plus=n=>E.plus(start,n),copy=structuredClone;
 function training(){
  const s=check(E.blank()),kinds=new Map();
@@ -49,6 +49,56 @@ function training(){
  console.log(base.length+' packs, '+cards.length+' cards, 1114 meanings. Modes',Object.fromEntries(kinds));
  return check(s)
 }
+function navigation(){
+ assert.deepEqual(base.map(u=>u.cards.length),[...Array(47).fill(20),9]);
+ assert.deepEqual(cards.map(c=>c.id).sort(),raw.flatMap(u=>u.cards.map(c=>c.id)).sort());
+ assert.equal(new Set(cards.map(c=>c.id)).size,949);
+ assert.equal(raw.filter((u,i)=>u.cards.length===20&&u.cards.some((c,j)=>base[i].cards[j].id!==c.id)).length,0);
+ const permutations=xs=>xs.length?xs.flatMap(k=>permutations(xs.filter(j=>j!==k)).map(rem=>[k,...rem])):[[]];
+ for(let order of permutations(E.stages)){
+  const s=E.blank(),u=s.units[0]=E.begin(base[0]);
+  for(let [i,k] of order.entries()){
+   E.jump(u,k);assert.equal(u.stage,k);
+   assert.equal(u.passed.length,i);assert.ok(!u.done);
+   assert.equal(E.due(s,cards,'2100-01-01').length,0);
+   E.finish(s,base[0],u);
+   if(i<4)assert.ok(!u.passed.includes(u.stage))
+  }
+  assert.ok(u.done);assert.ok(E.due(s,cards,'2100-01-01').length>=20);
+  let snapshot=copy(s.cards),end=u.done;E.jump(u,4);E.finish(s,base[0],u);
+  assert.equal(u.done,end);assert.deepEqual(s.cards,snapshot)
+ }
+ // Simulate old linear 2.0 state. First 2 finished, third partially done.
+ const old=E.blank();delete old.layout;
+ function legacy(i,stage){
+   const u=old.units[i]=E.begin(raw[i]);u.stage=stage;
+   if(stage===6)E.closeUnit(old,raw[i],u,start);
+   delete u.pages;delete u.passed;return u
+ }
+ legacy(0,6);legacy(1,6);const p=legacy(2,4);p.pos=7;p.draft='unfin';p.hint=true;
+ const overflow=legacy(24,4),relocated=raw[24].cards.at(-1);
+ overflow.pos=overflow.orders[4].indexOf(relocated.id);overflow.draft='moved';old.last=24;
+ const inBank=legacy(30,3);const key=inBank.orders[3][0];inBank.choices[key]='answer';
+ const frozen=copy(old.cards),moved=check(JSON.parse(JSON.stringify(old)));
+ assert.deepEqual(moved.cards,frozen);assert.equal(moved.units[0].done,start);assert.equal(moved.units[1].done,start);
+ assert.equal(moved.units[2].pos,7);assert.deepEqual(moved.units[2].passed,[1,2,3]);assert.equal(moved.units[2].draft,'unfin');
+ assert.equal(moved.last,47);assert.equal(moved.units[47].draft,'moved');
+ assert.equal(moved.units[30].choices[key],'answer');
+ check(copy(moved));
+ const past=E.blank();delete past.layout;
+ for(const [i,u] of raw.entries()){const t=past.units[i]=E.begin(u);E.closeUnit(past,u,t,start);delete t.pages;delete t.passed}
+ past.cards['1'].a=true;const reviews=copy(past.cards);
+ check(past);assert.deepEqual(past.cards,reviews);
+ assert.ok(!past.units[0].orders[2].includes('1'));assert.equal(Object.values(past.units).filter(u=>u.done).length,48);
+ const next=Array.from({length:11},(_,i)=>({...cards[i],id:'xnext'+i}));
+ const tail=E.blank(),t=tail.units[47]=E.begin(base[47]);E.closeUnit(tail,base[47],t,start);
+ tail.extra=[{name:'new',cards:next}];const combined=E.course(raw,tail.extra);E.regroup(tail,base,combined);
+ check(tail);assert.equal(combined.length,48);assert.equal(combined[47].cards.length,20);
+ assert.equal(tail.units[47].pos,9);assert.ok(!tail.units[47].done);
+ assert.equal(tail.cards[base[47].cards[0].id].m[0].due,plus(3));
+ console.log('All 120 orders, v2.0 transfer, schedule preservation and adding words to the final unit OK.')
+}
+
 class API{
  constructor(){this.k=new Map()}
  getItems(keys,cb){if(this.off)return cb('offline');cb(null,Object.fromEntries(keys.filter(k=>this.k.has(k)).map(k=>[k,this.k.get(k)])))}
@@ -105,7 +155,7 @@ async function storage(s){
 
 function actions(){
  const root={value:'',querySelectorAll:()=>[],dataset:{},close(){},showModal(){}};
- const ctx={Vocab:E,baseData:base,assert,structuredClone,crypto,console,setTimeout:()=>1,clearTimeout(){},
+ const ctx={Vocab:E,baseData:raw,assert,structuredClone,crypto,console,setTimeout:()=>1,clearTimeout(){},
   document:{querySelector:()=>root,addEventListener(){}},window:{addEventListener(){},scrollTo(){}}};
  const code=fs.readFileSync(__dirname+'/app.js','utf8').split('\ninit().catch')[0];
  const exercises=async()=>{
@@ -113,6 +163,23 @@ function actions(){
   prior=[0,1];await action('applyPrior');
   assert.equal(nextIndex(),2);assert.ok(due().length>=40);
   assert.equal(Object.keys(S.days).length,0);E.validate(S,base);
+  S=E.blank();index();
+  // Jump between all five tasks, restore snapshots and complete the fifth first.
+  startUnit(0);doNext();let U=current();
+  await action('stage:2');const options=U.options.slice();await action('pick:'+U.orders[2][0]);
+  await action('stage:4');U.draft='half';U.hint=true;
+  await action('stage:3');const key=U.orders[3][0];U.choices[key]=E.row(card(key),3).e.at(-1);U.scrollId=key;
+  await action('stage:5');assert.equal(Object.keys(U.choices).length,0);
+  S=E.validate(JSON.parse(JSON.stringify(S)),base);index();U=current();
+  for(let k of U.orders[5])U.choices[k]=E.row(card(k),5).e.at(-1);
+  checkBank();doNext();
+  assert.equal(U.stage,1);assert.equal(U.pos,1);assert.equal(U.passed.join(','),'5');assert.equal(U.done,null);
+  await action('stage:3');assert.equal(U.scrollId,key);assert.equal(U.choices[key],E.row(card(key),3).e.at(-1));
+  await action('stage:4');assert.equal(U.draft,'half');assert.ok(U.hint);
+  await action('stage:2');assert.equal(U.options.join(','),options.join(','));assert.equal(U.feedback.result,'yes');
+  await action('stage:1');const archived=U.orders[4][0];removeCard(archived);
+  await action('stage:4');assert.equal(U.draft,'');assert.equal(U.hint,false);assert.ok(!U.orders[4].includes(archived));
+  await action('back');assert.equal(view,'today');E.validate(S,base);
   S=E.blank();index();
   startUnit(0);for(let j=0;j<5;j++)doNext();
   let pair=current().pairs,solved=pair.left[0];pair.solved.push(solved);removeCard(solved);
@@ -156,8 +223,8 @@ function actions(){
   const extra=buildExtra(prepare(lines),list);assert.equal(extra.length,2);
   S.extra=extra;index();assert.equal(list.length,970);
   E.validate(S,base);
-  console.log('Played through all stages of 47 packs, pairs, undo, review, archive and import in the controller test.')
+  console.log('Played through all stages of 48 units, pairs, undo, review, archive and import in the controller test.')
  };
  return vm.runInNewContext(code+'\n('+exercises.toString()+')()',ctx)
 }
-(async()=>{const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});
+(async()=>{navigation();const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});

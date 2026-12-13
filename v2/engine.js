@@ -8,7 +8,7 @@ const Vocab = (() => {
  const diff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
  const norm=s=>String(s).toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').replace(/[\s.,!?…;:]+$/,'');
  const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
- const blank=()=>({v:2,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
+ const blank=()=>({v:2,layout:21,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
  function state(S,id){return S.cards[id]??={a:false,seen:false,m:[]}}
  function meaning(S,id,i){return state(S,id).m[i]??={level:0,miss:0,count:0,log:[]}}
  function enroll(S,c,d=today()){
@@ -17,7 +17,7 @@ const Vocab = (() => {
    c.s.forEach((_,i)=>{let m=meaning(S,c.id,i);if(!m.due){m.level=0;m.due=plus(d,3);m.start=d}})
  }
  function closeUnit(S,u,U,d=today()){
-   U.done=d;U.stage=6;U.pos=0;U.draft='';U.choices={};U.feedback=null;U.hint=false;U.pairs=null;
+   U.done=d;U.stage=6;U.passed=stages.slice();U.pages={};Object.assign(U,fresh());
    u.cards.forEach(c=>enroll(S,c,d))
  }
  function due(S,list,d=today()){
@@ -47,28 +47,163 @@ const Vocab = (() => {
    }
    m.due=plus(d,delay);return true;
  }
- function begin(u){
-   let ids=u.cards.map(c=>c.id),orders=[[],ids,mix(ids),mix(ids),mix(ids),mix(ids)];
-   return {stage:1,pos:0,orders,choices:{},feedback:null,hint:false,draft:'',stats:{},pairs:null,done:null}
+ const stages=[1,2,3,4,5];
+ const fresh=()=>({pos:0,choices:{},feedback:null,hint:false,draft:'',pairs:null,options:null,bank:null,scrollId:null,scrollY:null,anchor:null});
+ function snapshot(p){
+   let out=fresh();for(let k of Object.keys(out))out[k]=p[k]??out[k];return out
  }
- function archive(S,id){
-   let r=state(S,id);r.a=true;
-   for(let U of Object.values(S.units)){
-     if(!U.orders||U.done||!U.orders[1].includes(id))continue;
-     let idx=U.orders[U.stage].indexOf(id);
-     for(let a of U.orders){let j=a.indexOf(id);if(j>=0)a.splice(j,1)}
-     if(idx===U.pos&&![3,5].includes(U.stage)){U.feedback=null;U.hint=false;U.draft='';U.options=null}
-     if(idx<U.pos&&idx>=0)U.pos--;
-     if(U.pairs){for(let k of ['left','right','solved'])U.pairs[k]=U.pairs[k].filter(v=>v!==id);if(U.pairs.sel===id)U.pairs.sel=null}
-     if([3,5].includes(U.stage))U.feedback=null;
-     U.options=null;delete U.choices[id];delete U.stats[id];
-     if(U.bank)U.bank=null
+ function initStages(u){
+   u.passed??=stages.filter(k=>u.done||k<u.stage);
+   u.pages??={};return u
+ }
+ function jump(u,k,keep=true){
+   initStages(u);
+   if(!stages.includes(k)||u.stage===k)return;
+   if(keep&&u.stage<=5)u.pages[u.stage]=snapshot(u);
+   const page=u.pages[k];delete u.pages[k];
+   Object.assign(u,page?snapshot(page):fresh());u.stage=k
+ }
+ function nextOpen(u){
+   return stages.map(n=>(u.stage+n-1)%5+1).find(k=>k!==u.stage&&!u.passed.includes(k))
+ }
+ function finish(s,unit,u){
+   if(u.stage===6)return;
+   initStages(u);
+   if(!u.passed.includes(u.stage))u.passed.push(u.stage);
+   const k=nextOpen(u);
+   if(k)jump(u,k,false);
+   else if(!u.done)closeUnit(s,unit,u);
+   else{u.stage=6;u.pages={};Object.assign(u,fresh())}
+ }
+ function amendPages(u,id,adding=false,head=''){
+   initStages(u);
+   const belongs=u.orders[1].includes(id);
+   if(adding&&!belongs)for(const k of stages)u.orders[k].push(id);
+   for(let k of stages){
+     const p=u.stage===k?u:u.pages[k];if(!p)continue;
+     if(p.options?.includes(id))p.options=null;
+     if(!adding&&!belongs){
+       if(head&&p.bank?.includes(head)){
+         p.bank=p.bank.filter(x=>x!==head);
+         for(let k of Object.keys(p.choices))if(p.choices[k]===head){delete p.choices[k];p.feedback=null}
+       }
+       continue
+     }
+     p.bank=null;
+     if([3,5].includes(k)){p.feedback=null;delete p.choices[id]}
+     if(adding)continue;
+     const j=u.orders[k].indexOf(id);
+     if(j===p.pos&&![3,5].includes(k)){p.feedback=null;p.hint=false;p.draft='';p.options=null}
+     if(j<p.pos&&j>=0)p.pos--;
+     if(p.pairs){
+       for(let name of ['left','right','solved'])p.pairs[name]=p.pairs[name].filter(x=>x!==id);
+       if(p.pairs.sel===id)p.pairs.sel=null;
+       if(p.pairs.left.length<2)p.pairs=null
+     }
    }
+   if(!adding&&belongs){
+     for(let a of u.orders){const j=a.indexOf(id);if(j>=0)a.splice(j,1)}
+     delete u.stats[id];
+     for(let k of stages){
+       let p=u.pages[k];
+       if(p&&!p.pairs&&p.pos>=u.orders[k].length){
+         delete u.pages[k];if(!u.passed.includes(k))u.passed.push(k)
+       }
+     }
+   }
+ }
+ function begin(u){
+   const ids=u.cards.map(c=>c.id),orders=[[],ids,mix(ids),mix(ids),mix(ids),mix(ids)];
+   return {...fresh(),stage:1,orders,stats:{},done:null,passed:[],pages:{}}
+ }
+ function archive(S,id,head=''){
+   state(S,id).a=true;
+   for(let U of Object.values(S.units))amendPages(U,id,false,head);
    if(S.review){
      let R=S.review,cur=R.q[0];R.q=R.q.filter(t=>t.id!==id);
      R.total=R.done+R.q.filter(t=>!t.extra).length;R.again=R.again.filter(k=>k!==id);
      if(cur?.id===id){R.feedback=null;R.hint=false;R.draft=''}
+     if(!R.q.length)S.review=null
    }
+ }
+ // Keep each existing group of 20 intact. Move only the overflow into short groups.
+ const unitName=i=>'Unit '+String(i+1).padStart(2,'0');
+ function course(base,extra=[]){
+   const spill=base.flatMap(u=>u.cards.slice(20));
+   const groups=base.map(u=>[...u.cards.slice(0,20),...spill.splice(0,Math.max(0,20-u.cards.length))]);
+   const pool=spill.concat(extra.flatMap(u=>u.cards));
+   if(groups.length&&groups.at(-1).length<20)groups.at(-1).push(...pool.splice(0,20-groups.at(-1).length));
+   for(let i=0;i<pool.length;i+=20)groups.push(pool.slice(i,i+20));
+   return groups.map((cards,i)=>({name:unitName(i),cards}))
+ }
+ // Map previous tasks by stable card id, preserving grades, drafts, archive and review deadlines.
+ function regroup(s,before,after){
+   const history=new Map(),units={};
+   for(const [key,u] of Object.entries(s.units)){
+     if(!before[key]||!Array.isArray(u.orders))throw Error('Неизвестный урок');
+     initStages(u);
+     for(const c of before[key].cards)history.set(c.id,u)
+   }
+   let last=s.last,lastU=s.units[last],lastId=lastU?.orders[lastU.stage]?.[lastU.pos];
+   for(const [idx,unit] of after.entries()){
+     const source=before[idx],prior=s.units[idx];
+     const cards=unit.cards.filter(c=>!s.cards[c.id]?.a),ids=cards.map(c=>c.id);
+     if(source&&source.cards.length===unit.cards.length&&source.cards.every((c,i)=>c.id===unit.cards[i].id)){
+       if(prior){
+         units[idx]=prior;
+         if(prior.done&&prior.stage===6)prior.orders=begin({cards}).orders
+       }
+       continue
+     }
+     if(!ids.some(id=>history.has(id)))continue;
+     if(ids.includes(lastId))last=idx;
+     const u=units[idx]=begin({cards}),from=[...new Set(ids.map(id=>history.get(id)).filter(Boolean))];
+     const allDone=ids.every(id=>history.get(id)?.done);
+     for(let id of ids)if(history.get(id)?.stats[id])u.stats[id]=history.get(id).stats[id];
+     if(allDone){
+       u.done=from.map(p=>p.done).sort().at(-1);u.passed=stages.slice();u.stage=6;u.manual=from.every(p=>p.manual);continue
+     }
+     for(let k of stages){
+       const bank=k===3||k===5;
+       const ordered=from.flatMap(p=>p.orders[k].filter(id=>ids.includes(id)));
+       const order=ordered.concat(ids.filter(id=>!ordered.includes(id)));
+       const p=fresh(),complete=[],remaining=[];
+       for(let id of order){
+         const old=history.get(id),page=old?.stage===k?old:old?.pages[k],at=old?.orders[k].indexOf(id);
+         if(old?.passed.includes(k)||(!bank&&page&&at>=0&&at<page.pos)){
+           complete.push(id);
+           if(bank)p.choices[id]=row(cards.find(c=>c.id===id),k).e.at(-1)
+         }else{
+           remaining.push(id);
+           if(bank&&page?.choices[id])p.choices[id]=page.choices[id]
+         }
+       }
+       u.orders[k]=complete.concat(remaining);
+       if(!remaining.length){u.passed.push(k);continue}
+       if(!bank){
+         const chosen=from.find(v=>{
+           const a=v.stage===k?v:v.pages[k];return a&&remaining.includes(v.orders[k][a.pos])
+         });
+         if(chosen){
+           const page=chosen.stage===k?chosen:chosen.pages[k],id=chosen.orders[k][page.pos];
+           u.orders[k]=complete.concat(id,remaining.filter(x=>x!==id));
+           Object.assign(p,snapshot(page));p.options=null;
+           if(p.pairs){
+             for(const key of ['left','right','solved'])p.pairs[key]=p.pairs[key].filter(x=>ids.includes(x));
+             if(p.pairs.left.length<2)p.pairs=null;
+             else if(!ids.includes(p.pairs.sel))p.pairs.sel=null
+           }
+         }
+         p.pos=complete.length
+       }
+       u.pages[k]=p
+     }
+     if(u.passed.length===5){closeUnit(s,unit,u);continue}
+     const target=[history.get(lastId),prior,...from].find(v=>v&&from.includes(v)&&u.pages[v.stage]);
+     u.stage=6;jump(u,target?.stage||stages.find(k=>u.pages[k]),false)
+   }
+   s.units=units;if(last!==undefined)s.last=last;s.layout=21;
+   return s
  }
  function spell(answer,expected){
    let a=norm(answer),b=norm(expected);if(a===b)return 'yes';
@@ -116,7 +251,7 @@ const Vocab = (() => {
    if(![S.cards,S.units,S.days,S.prefs].every(rec)||!Object.entries(S.days).every(([d,x])=>date(d)&&dayOK(x)))throw Error('Повреждена статистика');
    let ids=new Map();
    for(let u of base.concat(S.extra)){
-    if(typeof u.name!=='string'||!Array.isArray(u.cards)||!u.cards.length)throw Error('Неверная пачка');
+    if(typeof u.name!=='string'||!Array.isArray(u.cards)||!u.cards.length)throw Error('Неверный урок');
     for(let c of u.cards){
      if(!validId(c.id)||ids.has(c.id)||!c.h||typeof c.h!=='string'||!Array.isArray(c.s)||!c.s.length)throw Error('Проверь карточки');
      ids.set(c.id,c);
@@ -127,11 +262,20 @@ const Vocab = (() => {
     if(!ids.has(k)||!Array.isArray(r.m))throw Error('Нет исходного слова');
     r.m.forEach((m,i)=>{if(m&&(!ids.get(k).s[i]||!mOK(m)))throw Error('Повреждена история')})
    }
+   const catalog=course(base,S.extra);
+   if(S.layout==null)regroup(S,base.concat(S.extra),catalog);
+   if(S.layout!==21)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
    for(let [k,u] of Object.entries(S.units)){
-    const unit=base.concat(S.extra)[k];
+    const unit=catalog[k];
     if(!/^\d+$/.test(k)||!unit||!Number.isInteger(u.stage)||u.stage<1||u.stage>6||!count(u.pos)||!Array.isArray(u.orders)||u.orders.length!==6||!u.orders.every(a=>Array.isArray(a)&&a.every(id=>unit.cards.some(c=>c.id===id)))||!rec(u.choices)||!rec(u.stats)||!Object.keys(u.stats).every(id=>ids.has(id)))throw Error('Повреждён этап');
-    if(!u.done&&(u.stage>5||(!u.pairs&&u.pos>=u.orders[u.stage].length)))throw Error('Проверь позицию в пачке');
-    if(u.options&&!u.options.every(k=>ids.has(k))||u.pairs&&![u.pairs.left,u.pairs.right,u.pairs.solved].every(a=>a.every(k=>ids.has(k)))||u.feedback&&[3,5].includes(u.stage)&&!count(u.feedback.n))throw Error('Повреждены ответы');
+    initStages(u);
+    if(!rec(u.pages)||!Array.isArray(u.passed)||!u.passed.every(k=>stages.includes(k))||new Set(u.passed).size!==u.passed.length||(!u.done&&u.stage===6))throw Error('Проверь этапы');
+    if(Object.hasOwn(u.pages,u.stage))throw Error('Повтор этапа');
+    for(let [k,p] of [...Object.entries(u.pages),[u.stage,u]]){
+     if(k===6)continue;k=Number(k);
+     if(!stages.includes(k)||!count(p.pos)||p.pos>u.orders[k].length||(!p.pairs&&p.pos===u.orders[k].length)||!rec(p.choices))throw Error('Проверь позицию в уроке');
+     if(p.options&&!p.options.every(id=>ids.has(id))||p.pairs&&![p.pairs.left,p.pairs.right,p.pairs.solved].every(a=>a.every(id=>ids.has(id)))||p.feedback&&[3,5].includes(k)&&!count(p.feedback.n))throw Error('Повреждены ответы');
+    }
    }
    const r=S.review;
    if(r&&(![r.total,r.done,r.ok].every(count)||!r.q?.length||!r.q.every(t=>count(t.i)&&ids.get(t.id)?.s[t.i]&&S.cards[t.id]?.m[t.i]?.due&&!S.cards[t.id].a)||!r.again.every(id=>ids.has(id))))throw Error('Повреждена очередь');
@@ -139,6 +283,6 @@ const Vocab = (() => {
    if(undo&&(!date(undo.day)||!mOK(undo.m)||undo.stats&&!dayOK(undo.stats)))throw Error('Повреждён последний ответ');
    return S
  }
- return {today,plus,diff,steps,norm,mix,blank,state,meaning,enroll,closeUnit,due,grade,begin,archive,spell,row,question,pickOptions,validate};
+ return {stages,course,regroup,unitName,initStages,jump,nextOpen,finish,amendPages,today,plus,diff,steps,norm,mix,blank,state,meaning,enroll,closeUnit,due,grade,begin,archive,spell,row,question,pickOptions,validate};
 })();
 if(typeof module!=='undefined')module.exports=Vocab;

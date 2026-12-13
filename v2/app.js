@@ -1,7 +1,7 @@
 'use strict';
 const E=Vocab,$=s=>document.querySelector(s),app=$('#app'),modal=$('#modal'),tg=window.Telegram?.WebApp;
 const H=x=>String(x??'').replace(/[<>&"']/g,t=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'}[t]));
-const paths={today:'M3 10 12 3 21 10V21H15V14H9V21H3Z',dict:'M12 6C9 3 6 3 2 4V20Q7 18 12 21Q17 18 22 20V4Q16 2 12 6V21',prog:'M4 20V12M11 20V4M18 20V8',data:'M12 2C17 2 21 4 21 6S17 10 12 10 3 8 3 6 7 2 12 2ZM3 6V18C3 23 21 23 21 18V6M3 12C3 17 21 17 21 12',sound:'M11 4 6 9H2V15H6L11 20ZM15 8Q19 12 15 16M18 4Q25 12 18 20',archive:'M3 4H21V9H3ZM5 9V21H19V9M10 13H14',clock:'M12 3A9 9 0 1 0 12.01 3M12 7V12L15 14',close:'M6 6 18 18M18 6 6 18',ok:'M4 13 9 18 20 6'};
+const paths={back:'M14.5 5 7.5 12 14.5 19',next:'M9 5 16 12 9 19',today:'M3 10 12 3 21 10V21H15V14H9V21H3Z',dict:'M12 6C9 3 6 3 2 4V20Q7 18 12 21Q17 18 22 20V4Q16 2 12 6V21',prog:'M4 20V12M11 20V4M18 20V8',data:'M12 2C17 2 21 4 21 6S17 10 12 10 3 8 3 6 7 2 12 2ZM3 6V18C3 23 21 23 21 18V6M3 12C3 17 21 17 21 12',sound:'M11 4 6 9H2V15H6L11 20ZM15 8Q19 12 15 16M18 4Q25 12 18 20',archive:'M3 4H21V9H3ZM5 9V21H19V9M10 13H14',clock:'M12 3A9 9 0 1 0 12.01 3M12 7V12L15 14',close:'M6 6 18 18M18 6 6 18',ok:'M4 13 9 18 20 6'};
 const icon=(k,n=21)=>'<svg aria-hidden="true" width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9"><path d="'+paths[k]+'"/></svg>';
 const btn=(a,s,cl='primary',attrs='')=>'<button type="button" class="'+cl+'" data-a="'+H(a)+'" '+attrs+'>'+s+'</button>';
 const bar=(x,total)=>'<div class="progress"><i style="width:'+Math.min(100,100*x/Math.max(1,total))+'%"></i></div>';
@@ -11,11 +11,12 @@ const cap=t=>'<div class="caps">'+t+'</div>';
 const speech=t=>btn('say',icon('sound',19),'circle','aria-label="Прослушать" data-text="'+H(t)+'"');
 const art='<svg class="art" viewBox="0 0 120 114" fill="none" aria-hidden="true"><g transform="rotate(-17 52 56)"><rect x="14" y="16" width="65" height="82" rx="11" fill="#497fa9" stroke="#90e1fb" stroke-width="2"/></g><g transform="rotate(-4 58 58)"><rect x="27" y="14" width="66" height="84" rx="11" fill="#5367dc" stroke="#a0baff" stroke-width="2"/></g><g transform="rotate(12 68 55)"><rect x="40" y="12" width="66" height="85" rx="11" fill="#e5e6ff"/><path d="M57 78H88M57 69H80" stroke="#8686d7" stroke-width="4" stroke-linecap="round"/><text x="52" y="56" font-size="30" font-weight="700" fill="#42418d">Aa</text></g><path d="M104 4 107 11 115 14 107 17 104 25 101 17 94 14 101 11Z" fill="#89fae3"/></svg>';
 let base,units,list,map,owner,S,db,view='today',idx=0,filter='all',search='',catalog='all',drill,report,old,ready=false,toastId,sessionView,dictPage=100;
-const ar=id=>!!S.cards[id]?.a,card=id=>map.get(id),active=u=>u.cards.filter(c=>!ar(c.id)),due=()=>E.due(S,list),current=()=>S.units[idx],Uname=u=>H(u.name.replace(/ \+ /g,' · '));
-const labels=['','Слова','Выбор','Контекст','По памяти','Контекст 2'];
+const ar=id=>!!S.cards[id]?.a,card=id=>map.get(id),active=u=>u.cards.filter(c=>!ar(c.id)),due=()=>E.due(S,list),current=()=>S.units[idx];
+const labels=['','Cards','Quiz','Context 1','Recall','Context 2'];
+const titles=['','Слова и значения','Выбор перевода','Вставь по смыслу','Вспомни самостоятельно','Новый контекст'];
 function toast(s){let t=$('#toast');t.textContent=s;t.hidden=false;clearTimeout(toastId);toastId=setTimeout(()=>t.hidden=true,3500)}
 function index(){
- units=base.concat(S.extra);list=units.flatMap(u=>u.cards);map=new Map(list.map(c=>[c.id,c]));owner=new Map();
+ units=E.course(base,S.extra);list=units.flatMap(u=>u.cards);map=new Map(list.map(c=>[c.id,c]));owner=new Map();
  units.forEach((u,i)=>u.cards.forEach(c=>owner.set(c.id,i)))
 }
 function syncUI(){
@@ -29,31 +30,113 @@ function say(text){
  let t=new SpeechSynthesisUtterance(text);t.lang='en-GB';t.rate=.94;t.voice=speechSynthesis.getVoices().find(v=>v.lang==='en-GB')||null;t.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))toast('Нет звука. Проверь системный голос и громкость.')};speechSynthesis.speak(t)
  }catch{toast('Озвучка недоступна в этом браузере.')}
 }
-function setModal(html){modal.innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0}
+function setModal(html){modal.innerHTML=html;if(!modal.open)modal.showModal();modal.scrollTop=0;backButton()}
 function ask(title,desc,action,label){setModal('<h2>'+H(title)+'</h2><p class="space">'+H(desc)+'</p>'+btn(action,label)+btn('dismiss','Отмена','secondary'))}
+// A screen gets one history entry. Changing exercises and answering never adds an entry.
+const browser=window.history;
+let navigating=false,homeScroll=0;
+function route(to){
+ if(!browser||navigating)return;
+ try{
+  if(view===to&&browser.state?.vocabScreen===to&&browser.state.unit===idx)return;
+  const info={...browser.state,vocabScreen:to,unit:idx};
+  if(view==='today'&&to!=='today'){
+    homeScroll=window.scrollY||0;
+    browser.pushState(info,'')
+  }else if(view!=='today'&&to==='today'&&browser.state?.child){
+    browser.back();return
+  }
+  browser.replaceState({...info,child:to!=='today'},'')
+ }catch{}
+}
+function capturePosition(){
+ if(view!=='lesson'||!current()||![3,5].includes(current().stage))return;
+ const p=current(),y=Math.max(0,Math.round(window.scrollY||0));
+ const line=app.querySelector?.('.sticky')?.getBoundingClientRect().bottom||0;
+ const row=y>0?[...app.querySelectorAll('.bank')].find(el=>el.getBoundingClientRect().bottom>line+8):null;
+ const anchor=row?{id:row.id,offset:Math.round(row.getBoundingClientRect().top-line)}:null;
+ if(p.scrollY!==y||p.anchor?.id!==anchor?.id){p.scrollY=y;p.anchor=anchor;save(true)}
+}
+function exitLesson(){
+ if(modal.open){modal.close();return}
+ capturePosition();db.flush();go('today')
+}
+function backButton(){
+ try{if(tg?.initData)(view!=='today'||modal.open?tg.BackButton.show():tg.BackButton.hide())}catch{}
+}
+window.addEventListener('popstate',event=>{
+ if(!ready)return;
+ const point=event.state;
+ if(modal.open){
+   modal.close();
+   if(view!=='today'&&browser)try{browser.pushState({...browser.state,vocabScreen:view,child:true,unit:idx},'')}catch{}
+   return
+ }
+ navigating=true;
+ try{
+  capturePosition();db.flush();
+  if(point?.vocabScreen==='lesson'&&S.units[point.unit]){
+   idx=point.unit;go('lesson')
+  }else if(['data','prog','dict'].includes(point?.vocabScreen))go(point.vocabScreen);
+  else if(point?.vocabScreen==='review'&&S.review?.q?.length)go('review');
+  else{go('today');window.scrollTo(0,homeScroll)}
+ }finally{navigating=false}
+});
+modal.addEventListener?.('close',backButton);
+function stageProgress(u){
+ const size=u.orders[1].length||1;
+ return E.stages.reduce((n,k)=>{
+   if(u.passed.includes(k))return n+1;
+   const p=k===u.stage?u:u.pages[k];if(!p)return n;
+   const at=[3,5].includes(k)?Object.values(p.choices).filter(Boolean).length:p.pos;
+   return n+Math.min(.98,at/size)
+ },0)
+}
+function topBar(title,right=''){
+ return '<div class="lessonhead">'+btn('back',icon('back',20)+'Назад','back','aria-label="Назад в меню"')+'<b>'+title+'</b><span class="small">'+right+'</span></div>'
+}
+function lessonNav(U){
+ const steps=E.stages.map(k=>{
+   const done=U.passed.includes(k),here=k===U.stage;
+   return btn('stage:'+k,'<span class="digit">'+(done?icon('ok',15):k)+'</span><span>'+labels[k]+'</span>',
+    'step'+(done?' done':'')+(here?' on':''),'aria-pressed="'+here+'" aria-label="'+k+'. '+titles[k]+(done?' · пройдено':'')+'"')
+ }).join('');
+ return '<div class="sticky">'+topBar(E.unitName(idx),U.done?'Пройдено':U.passed.length+' из 5')+
+ '<div class="steps" role="group" aria-label="Этапы урока">'+steps+'</div></div>'
+}
+function changeStage(k){
+ if(view!=='lesson'||!E.stages.includes(k))return;
+ const U=current();if(!U||U.stage===k||!U.orders[1].length)return;
+ capturePosition();E.jump(U,k);save();go('lesson')
+}
 function go(to,scroll=true){
  if(modal.open)modal.close();if(!ready)return;
  if(db.frozen&&to!=='data')to='data';
- view=to;const oldY=window.scrollY;
+ route(to);view=to;const oldY=window.scrollY;
  let html=({today:home,dict:dictionary,prog:progress,data:settings,lesson,review:reviewView,drill:reviewView,result:summary})[to]();
  app.innerHTML=html;
  let nav=$('nav');nav.hidden=!['today','dict','prog','data'].includes(view);
  nav.innerHTML=Object.entries({today:'Сегодня',dict:'Словарь',prog:'Прогресс',data:'Данные'}).map(([a,t])=>btn(a,icon(a)+t,view===a?'active':'')).join('');
  if(view==='dict')drawDict();
- if(view==='lesson'&&[3,5].includes(current()?.stage)&&!current().feedback){
-   syncBank();
-   let n=current().scrollId;
-   if(n&&scroll)requestAnimationFrame(()=>document.getElementById('r'+n)?.scrollIntoView({block:'center'}))
- }
  if(scroll)window.scrollTo(0,0);else window.scrollTo(0,oldY);
- try{if(tg?.initData)(nav.hidden?tg.BackButton.show():tg.BackButton.hide())}catch{}
+ if(view==='lesson'&&[3,5].includes(current()?.stage)){
+   const page=current();
+   if(!page.feedback)syncBank();
+   const anchor=page.anchor&&document.getElementById(page.anchor.id);
+   if(scroll&&anchor&&anchor.classList.contains('bank')){
+    const line=app.querySelector('.sticky').getBoundingClientRect().height;
+    window.scrollTo(0,window.scrollY+anchor.getBoundingClientRect().top-line-page.anchor.offset)
+   }else if(scroll&&Number.isFinite(page.scrollY))window.scrollTo(0,page.scrollY);
+   else if(page.scrollId&&scroll&&!page.feedback)document.getElementById(page.scrollId?'r'+page.scrollId:'')?.scrollIntoView({block:'center'})
+ }
+ backButton()
 }
 function packStatus(i){
- let u=units[i],a=active(u),U=S.units[i];
- if(!a.length)return 'Все слова в архиве';
- if(U?.done)return (U.manual?'Отмечена вручную':'5 из 5 этапов')+' · '+a.length+' на повторении';
- if(U)return 'Этап '+U.stage+' из 5 · '+labels[U.stage];
- return a.length+' '+plural(a.length)+' · не начата'
+ const u=units[i],n=active(u).length,U=S.units[i];
+ if(!n)return 'В архиве';
+ if(U?.done)return U.manual?'Отмечен вручную':'Пройден';
+ if(U)return labels[U.stage]+' · '+U.passed.length+'/5';
+ return u.cards.length<20?'Пополняется':''
 }
 function plural(n){return n%10===1&&n%100!==11?'слово':n%10>=2&&n%10<=4&&(n%100<12||n%100>14)?'слова':'слов'}
 function nextIndex(){
@@ -65,22 +148,24 @@ function nextIndex(){
 function home(){
  let i=nextIndex(),u=units[i],v=S.units[i],d=due(),n=d.length,rev=S.review?.q.length||0;
  let next=list.flatMap(c=>ar(c.id)?[]:(S.cards[c.id]?.m||[]).map(m=>m?.due).filter(Boolean)).sort()[0];
- let subtitle=n?'Сначала трудные и просроченные':next?'Ближайшее повторение · '+fmt(next):'Через 3 дня после первой пачки';
+ let subtitle=n?'Сначала трудные и просроченные':next?'Ближайшее повторение · '+fmt(next):'Через 3 дня после первого урока';
  let activeN=u?active(u).length:0;
  let progress=v?([3,5].includes(v.stage)?Object.values(v.choices).filter(Boolean).length:v.pos):0;
  let html='<div class="spread"><h1>Сегодня</h1><span class="small">'+new Date().toLocaleDateString('ru',{weekday:'short',day:'numeric',month:'long'})+'</span></div>';
  if(old)html+='<section class="panel"><h3>Нашёл данные прежней версии</h3><p class="sub">Перенеси их, пока не начал новый курс.</p>'+btn('old','Проверить перенос','secondary')+'</section>';
- if(u)html+='<section class="hero"><div class="spread"><div>'+cap('Пачка '+(i+1)+' из '+units.length)+'<h2>'+Uname(u)+'</h2><p class="sub">'+(v?'Этап '+v.stage+'/5 · '+labels[v.stage]+' · '+progress+'/'+activeN:activeN+' '+plural(activeN)+' · 5 этапов')+'</p></div>'+art+'</div>'+(v?bar(v.stage-1+progress/Math.max(1,activeN),5):'')+btn('unit:'+i,v?'Продолжить занятие':'Начать пачку '+(i+1))+'</section>';
- else html+='<section class="panel"><h2>Все пачки пройдены</h2>'+btn('add','Добавить слова')+'</section>';
+ if(u)html+='<section class="hero"><div class="spread"><div>'+cap(v?'Текущий урок':'Новый урок')+'<h2>'+E.unitName(i)+'</h2><p class="sub">'+(v?labels[v.stage]+' · '+progress+' / '+activeN:activeN+' '+plural(activeN)+' · 5 этапов')+'</p></div>'+art+'</div>'+(v?bar(stageProgress(v),5):'')+btn('unit:'+i,v?'Продолжить занятие':'Начать урок')+'</section>';
+ else html+='<section class="panel"><h2>Все уроки пройдены</h2>'+btn('add','Добавить слова')+'</section>';
  html+=btn('review','<span class="count">'+(rev||n)+'</span><span><strong>'+(rev?'Продолжить повторение':'Быстрое повторение')+'</strong><small>'+subtitle+'</small></span><span class="right accent">'+icon('clock')+'</span>','queue');
  let spent=S.days[day()]?.n||0;
  if(spent)html+='<p class="small">Сегодня проверено значений · '+spent+'</p>';
- html+='<div class="spread section"><h2>Пачки</h2><span class="small">'+list.length+' '+plural(list.length)+' всего</span></div><div class="filters">'+Object.entries({all:'Все',now:'В процессе',done:'Пройдены',new:'Новые'}).map(([k,x])=>btn('cat:'+k,x,'chip '+(k===catalog?'on':''))).join('')+'</div><div class="shelf">';
+ html+='<div class="spread section"><h2>Уроки</h2><span class="small">'+list.length+' '+plural(list.length)+' всего</span></div><div class="filters">'+Object.entries({all:'Все',now:'В процессе',done:'Пройдены',new:'Новые'}).map(([k,x])=>btn('cat:'+k,x,'chip '+(k===catalog?'on':''))).join('')+'</div><div class="shelf">';
  let rows=units.map((u,j)=>{
   let U=S.units[j],status=U?.done||!active(u).length?'done':U?'now':'new';if(catalog!=='all'&&catalog!==status)return '';
-  return btn('unit:'+j,'<span class="num '+(status==='done'?'ok':'')+'">'+(status==='done'?icon('ok'):String(j+1).padStart(2,'0'))+'</span><span><strong>'+Uname(u)+'</strong><small>'+packStatus(j)+'</small></span>','unit')
+  const n=active(u).length,flag=packStatus(j);
+  const size=n<u.cards.length?n+' из '+u.cards.length:n+' '+plural(n);
+  return btn('unit:'+j,'<span class="unitTitle">'+E.unitName(j)+'</span><span class="unitHint">'+flag+'</span><span class="size">'+size+'</span>'+(status==='done'?icon('ok',18):icon('next',17)),'unit '+status)
  }).join('');
- return html+(rows||'<p class="small">Пока здесь пусто</p>')+'</div>'+btn('add','Добавить пачку','secondary')
+ return html+(rows||'<p class="small">Пока здесь пусто</p>')+'</div>'+btn('add','Добавить слова','secondary')
 }
 function fragment(e,word,hide=false){
  let idx=e[0].indexOf(word);return H(e[0].slice(0,idx))+(hide?'<span class="gap">…</span>':'<mark>'+H(word)+'</mark>')+H(e[0].slice(idx+word.length))
@@ -95,27 +180,26 @@ function showCard(c,full=false){
 }
 function detail(id){
  let c=card(id);
- setModal('<div class="spread">'+cap('Пачка '+(owner.get(id)+1))+btn('dismiss',icon('close'),'circle','aria-label="Закрыть"')+'</div>'+showCard(c,true)+btn(ar(id)?'restore:'+id:'askArchive:'+id,ar(id)?'Вернуть в обучение':'Уже знаю · в архив','secondary'))
+ setModal('<div class="spread">'+cap(E.unitName(owner.get(id)))+btn('dismiss',icon('close'),'circle','aria-label="Закрыть"')+'</div>'+showCard(c,true)+btn(ar(id)?'restore:'+id:'askArchive:'+id,ar(id)?'Вернуть в обучение':'Уже знаю · в архив','secondary'))
 }
 function startUnit(i){
  let u=units[i];idx=i;
- if(S.units[i]?.done||!active(u).length){
-  setModal('<h2>'+Uname(u)+'</h2><p class="sub">'+packStatus(i)+'</p>'+btn('dismiss','Закрыть','link')+u.cards.map(c=>wordRow(c)).join(''));return
+ if(!active(u).length){
+  setModal('<h2>'+E.unitName(i)+'</h2><p class="sub">Все слова в архиве</p>'+btn('dismiss','Закрыть','link')+u.cards.map(c=>wordRow(c)).join(''));return
  }
- let U=S.units[i]??=E.begin({cards:active(u)});S.last=i;normalizeUnit(i);save();go('lesson')
+ let U=S.units[i]??=E.begin({cards:active(u)});
+ if(!U.done)S.last=i;
+ normalizeUnit(i);save();go('lesson')
 }
 function normalizeUnit(i){
- let U=S.units[i],u=units[i];if(!U||U.done)return;
- if(!U.orders[1].length){E.closeUnit(S,u,U);return}
+ const U=S.units[i],u=units[i];if(!U||U.stage===6)return;
+ if(!U.orders[1].length){if(!U.done)E.closeUnit(S,u,U);else U.stage=6;return}
  if(U.stage===1&&U.pairs?.left.length<2)U.pairs=null;
  if(!U.pairs&&U.pos>=U.orders[U.stage].length)nextStage(i)
 }
-function nextStage(i=idx){
- let U=S.units[i];U.stage++;Object.assign(U,{pos:0,choices:{},feedback:null,bank:null,options:null,pairs:null,scrollId:null,draft:'',hint:false});
- if(U.stage===6)E.closeUnit(S,units[i],U)
-}
+function nextStage(i=idx){E.finish(S,units[i],S.units[i])}
 function learnMark(U,id,i,res){
- if(res==='yes')return;
+ if(res==='yes'||U.done||U.passed.includes(U.stage))return;
  let st=U.stats[id]??={};
  if(res!=='yes'){st[i]=(st[i]||0)+1;let m=E.meaning(S,id,i);m.weak=Math.min(5,(m.weak||0)+1)}
 }
@@ -136,15 +220,16 @@ function advance(){
 }
 function lesson(){
  let U=current(),u=units[idx];
- if(U.done){
+ const head=lessonNav(U);
+ if(U.stage===6){
    let miss=Object.keys(U.stats).filter(k=>!ar(k));
-   return '<section class="panel">'+cap('Пачка '+(idx+1)+' · 5 из 5 этапов')+'<h1 class="space">Пачка пройдена</h1>'+line('В повторении',active(u).length)+line('Сложных слов',miss.length)+(active(u).length?'<p class="sub">Первая проверка через 3 дня. Трудные слова появятся первыми.</p>':'')+btn('today','На главную')+(miss.length?btn('practice','Ещё раз трудные слова','secondary'):'')+'</section>'
+   const count=active(u).length;
+   return (count?head:topBar(E.unitName(idx)))+'<section class="panel"><h1>'+(count?'Урок пройден':'Все слова в архиве')+'</h1>'+line('В повторении',count)+line('Сложных слов',miss.length)+(count?'<p class="sub">Выбирай любой этап выше для практики. График повторений сохранится.</p>':'')+btn('today','На главную')+(miss.length?btn('practice','Ещё раз трудные слова','secondary'):'')+'</section>'
  }
  let a=U.orders[U.stage],id=a[U.pos],c=card(id);
- let head='<div class="lessonhead"><b>Пачка '+(idx+1)+'</b>'+btn('today','Пауза','link')+'</div><div class="steps">'+labels.slice(1).map((l,i)=>'<span class="'+(i+1===U.stage?'on':i+1<U.stage?'done':'')+'">'+l+'</span>').join('')+'</div>';
  if(U.stage===3||U.stage===5)return head+bank(U,u);
  let at=U.pairs?U.pos:U.pos+1;
- let h=head+'<section class="panel">'+cap((U.pairs?'Соедини пары':labels[U.stage])+' · '+at+' из '+a.length)+bar(at,a.length);
+ let h=head+'<section class="panel">'+cap((U.pairs?'Соедини пары':titles[U.stage])+' · '+at+' из '+a.length)+bar(at,a.length);
  if(U.pairs){
   let p=U.pairs;
   let pair=(id,k)=>btn(k+':'+id,H(k==='left'?card(id).h:card(id).s[0][0]),'opt '+(p.solved.includes(id)?'good':k==='left'&&p.sel===id?'sel':''),p.solved.includes(id)?'disabled':'');
@@ -178,17 +263,18 @@ function bank(U,u){
  let f=U.feedback;
  if(!U.bank){
   let opts=rows.map(r=>r.t);
-  let extra=E.mix(list).filter(c=>!ar(c.id)&&!u.cards.includes(c)&&!opts.includes(c.h)).slice(0,4).map(c=>c.h);
+  let chosen=Object.values(U.choices).filter(t=>t&&!opts.includes(t)&&list.some(c=>!ar(c.id)&&(c.h===t||E.row(c,U.stage).e.at(-1)===t)));
+  let extra=[...new Set([...chosen,...E.mix(list).filter(c=>!ar(c.id)&&!u.cards.includes(c)&&!opts.includes(c.h)).map(c=>c.h)])].slice(0,Math.max(4,chosen.length));
   U.bank=E.mix([...new Set(opts.concat(extra))]);
   for(let k of a)if(U.choices[k]&&!U.bank.includes(U.choices[k]))delete U.choices[k];
   cnt=Object.values(U.choices).filter(Boolean).length;save()
  }
- let h='<h2>Подставь слова</h2><p class="sub">'+(U.stage===5?'Другие значения и новые ситуации. ':'')+'Выбранные варианты можно менять.</p><p class="space" id="filled">Заполнено '+cnt+' из '+a.length+'</p>';
+ let h='<h2>'+titles[U.stage]+'</h2><p class="sub">'+(U.stage===5?'Вторые значения и новые ситуации.':'Выбери слово или выражение для каждого пропуска.')+'</p><p class="space" id="filled">Заполнено '+cnt+' из '+a.length+'</p>';
  for(let [j,r] of rows.entries()){
   let val=U.choices[r.k]||'',yes=val===r.t;
   h+='<section class="panel bank" id="r'+r.k+'">'+cap((j+1)+' / '+a.length)+'<div class="sentence">'+fragment(r.e,r.t,!f)+'</div><select aria-label="Ответ '+(j+1)+'" data-key="'+r.k+'" '+(f?'disabled class="'+(yes?'good':'wrong')+'"':'')+'><option value="">Выбрать…</option>'+U.bank.map(t=>'<option value="'+H(t)+'" '+(t===val?'selected':'')+'>'+H(t)+'</option>').join('')+'</select>'+(f?'<p class="sub">'+H(r.e[1])+'</p>':'')+'</section>'
  }
- if(f)h+='<h2>Верно '+f.n+' из '+a.length+'</h2>'+btn('next',U.stage===5?'Завершить пачку':'Дальше')+btn('undo','Исправить выбор','link center');
+ if(f)h+='<h2>Верно '+f.n+' из '+a.length+'</h2>'+btn('next',E.nextOpen(U)?'Дальше · '+labels[E.nextOpen(U)]:U.done?'Завершить практику':'Завершить урок')+btn('undo','Исправить выбор','link center');
  else h+=btn('checkbank','Проверить блок');
  return h
 }
@@ -214,14 +300,14 @@ function checkBank(){
  let a=U.orders[U.stage],missing=a.find(id=>!U.choices[id]);
  if(missing){document.getElementById('r'+missing).scrollIntoView({block:'center'});toast('Выбери вариант в каждом предложении');return}
  let n=a.filter(id=>E.row(card(id),U.stage).e.at(-1)===U.choices[id]).length;
- U.feedback={n};save();go('lesson');toast('Верно '+n+' из '+a.length)
+ U.feedback={n};U.scrollY=0;U.anchor=null;save();go('lesson');toast('Верно '+n+' из '+a.length)
 }
 function startReview(){
  if(!S.review?.q?.length){
   let items=due();
   if(!items.length){
     let dates=list.flatMap(c=>ar(c.id)?[]:(S.cards[c.id]?.m||[]).map(m=>m?.due).filter(Boolean)).sort();
-    setModal('<h2>На сегодня всё</h2><p class="space">'+(dates.length?'Следующая проверка · '+fmt(dates[0]):'После завершения пачки первое повторение появится через три дня.')+'</p>'+btn('dismiss','Понятно'));return
+    setModal('<h2>На сегодня всё</h2><p class="space">'+(dates.length?'Следующая проверка · '+fmt(dates[0]):'После завершения урока первое повторение появится через три дня.')+'</p>'+btn('dismiss','Понятно'));return
   }
   let q=items.slice(0,10).map(t=>({id:t.id,i:t.i}));
   S.review={q,total:q.length,ok:0,done:0,again:[],draft:'',hint:false,feedback:null};save()
@@ -242,9 +328,9 @@ function quizInfo(){
 }
 function reviewView(){
  let {R,t,c,q}=quizInfo(),live=view==='review';
- let h='<div class="lessonhead"><b>'+(live?'Повторение':R.kind==='archive'?'Проверка архива':'Тренировка')+'</b>'+btn(live?'today':'dict',live?'Пауза':'Закрыть','link')+'</div>';
+ let h=topBar(live?'Повторение':R.kind==='archive'?'Архив':'Практика');
  let n=R.done+1;
- return h+'<section class="panel">'+cap('Пачка '+(owner.get(c.id)+1)+' · '+(t.extra?'Закрепление после ошибки':n+' из '+R.total))+bar(Math.min(n,R.total),R.total)+typed(R,c,q,t.i,'reviewNext')+'</section>'+(live?'':'<p class="sub center">Эта проверка не меняет график повторений.</p>')
+ return h+'<section class="panel">'+cap(E.unitName(owner.get(c.id))+' · '+(t.extra?'Закрепление после ошибки':n+' из '+R.total))+bar(Math.min(n,R.total),R.total)+typed(R,c,q,t.i,'reviewNext')+'</section>'+(live?'':'<p class="sub center">Эта проверка не меняет график повторений.</p>')
 }
 function answer(pass=false){
  let {R,t,c,q,m}=quizInfo();if(R.feedback)return;
@@ -306,7 +392,7 @@ function progress(){
  let rows=list.filter(c=>!ar(c.id)).flatMap(c=>(S.cards[c.id]?.m||[]).map((m,i)=>({m,i,c})).filter(x=>x.m?.due)),agg=E.steps.map(()=>[0,0]);
  for(let d of Object.values(S.days))for(let [k,[n,ok]] of Object.entries(d.levels)){agg[k][0]+=n;agg[k][1]+=ok}
  let nComplete=Object.values(S.units).filter(u=>u.done).length;
- let h='<h1>Прогресс</h1><div class="stats">'+[[nComplete+' / '+units.length,'пачек пройдено'],[list.filter(c=>S.cards[c.id]?.seen&&!ar(c.id)).length,'слов изучалось'],[rows.length,'значений на повторении'],[list.filter(c=>ar(c.id)).length,'слов в архиве']].map(([x,l])=>'<div><strong>'+x+'</strong><small>'+l+'</small></div>').join('')+'</div>';
+ let h='<h1>Прогресс</h1><div class="stats">'+[[nComplete+' / '+units.length,'уроков пройдено'],[list.filter(c=>S.cards[c.id]?.seen&&!ar(c.id)).length,'слов изучалось'],[rows.length,'значений на повторении'],[list.filter(c=>ar(c.id)).length,'слов в архиве']].map(([x,l])=>'<div><strong>'+x+'</strong><small>'+l+'</small></div>').join('')+'</div>';
  let weak=rows.filter(x=>x.m.weak||x.m.miss).sort((a,b)=>((b.m.weak||0)+b.m.miss)-((a.m.weak||0)+a.m.miss));
  h+='<section class="panel"><h2>График проверок</h2><p class="sub">Одно задание на значение. Повторы по желанию, в любое время.</p>'+line('На сегодня и ранее',due().length);
  let dates=[...new Set(rows.map(x=>x.m.due).filter(d=>d>day()))].sort().slice(0,7);
@@ -323,17 +409,17 @@ function settings(){
  (db.remoteConflict?'<p class="sub">Сначала скачай копию с этого устройства. Выбери, какой прогресс оставить.</p>'+btn('resolve:remote','Взять из Telegram','secondary')+btn('resolve:local','Оставить с устройства','secondary'):'')+
  (conflict&&!db.frozen?btn('conflict','Вторая версия после конфликта','secondary'):'')+
  (db.frozen?btn('reload','Загрузить заново'):(db.cloud?btn('sync','Проверить синхронизацию','secondary'):''))+'</section>'+
- '<section class="panel"><h2>Резервная копия</h2><p class="sub">Файл включает график, архив, добавленные пачки и незаконченные упражнения. Храни его у себя.</p>'+
+ '<section class="panel"><h2>Резервная копия</h2><p class="sub">Файл включает график, архив, добавленные слова и незаконченные упражнения. Храни его у себя.</p>'+
  btn('export','Скачать прогресс')+btn('clipboard','Скопировать прогресс','link center')+
  (!db.frozen?btn('import','Открыть файл прогресса','secondary')+btn('paste','Вставить копию','secondary')+btn('backup','Предыдущая копия','link center')+(old?btn('old','Перенести старый профиль','link center'):''):'')+'</section>'+
- (!db.frozen?'<section class="panel"><h2>Уже проходил пачки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых пачек. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные пачки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Вставь карточки с примерами или загрузи файл пачек. Уже изученные слова сохранятся.</p>'+btn('add','Добавить пачку','secondary')+'</section>':'')+
- '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения пачки · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.0 · '+list.length+' слов и выражений · '+units.length+' пачек</p></section>'
+ (!db.frozen?'<section class="panel"><h2>Уже проходил уроки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых уроков. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные уроки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Новые слова дополнят последний урок до 20. За ним появится следующий.</p>'+btn('add','Добавить слова','secondary')+'</section>':'')+
+ '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.1 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
 }
 let pending=null, fileMode='',newPacks=[],prior=[];
 function recognize(){
- const options=units.map((u,i)=>S.units[i]||!active(u).length?'':'<label class="prior"><input type="checkbox" value="'+i+'"><span>Пачка '+(i+1)+' · '+Uname(u)+'</span></label>').join('');
- if(!options)return toast('Нет новых пачек');
- setModal('<div class="spread"><h2>Знакомые пачки</h2>'+btn('dismiss',icon('close'),'circle','aria-label="Закрыть"')+'</div><p class="sub">Выбери только те пачки, которые раньше прошёл полностью. Начатые здесь не показаны.</p><div class="pickprior">'+options+'</div>'+btn('confirmPrior','Дальше'))
+ const options=units.map((u,i)=>S.units[i]||!active(u).length?'':'<label class="prior"><input type="checkbox" value="'+i+'"><span>'+E.unitName(i)+' · '+active(u).length+' '+plural(active(u).length)+'</span></label>').join('');
+ if(!options)return toast('Нет новых уроков');
+ setModal('<div class="spread"><h2>Знакомые уроки</h2>'+btn('dismiss',icon('close'),'circle','aria-label="Закрыть"')+'</div><p class="sub">Выбери только те уроки, которые раньше прошёл полностью. Начатые здесь не показаны.</p><div class="pickprior">'+options+'</div>'+btn('confirmPrior','Дальше'))
 }
 function download(obj,pre='vocab-v2'){
  const a=document.createElement('a');a.download=pre+'-'+day()+'-'+Date.now()+'.json';
@@ -341,10 +427,10 @@ function download(obj,pre='vocab-v2'){
 }
 function inputBox(mode){
  let adding=mode==='add';
- setModal('<div class="spread"><h2>'+(adding?'Новая пачка':'Восстановление')+'</h2>'+btn('dismiss',icon('close'),'circle','aria-label="Закрыть"')+'</div>'+
- (adding?'<p class="sub">Каждая строка — слово, перевод, пример и его перевод через |. Выдели ответ квадратными скобками. Повтори слово с другим переводом для нового значения.</p><input class="space" id="packname" placeholder="Название пачки" maxlength="90">':'')+
+ setModal('<div class="spread"><h2>'+(adding?'Новые слова':'Восстановление')+'</h2>'+btn('dismiss',icon('close'),'circle','aria-label="Закрыть"')+'</div>'+
+ (adding?'<p class="sub">Каждая строка — слово, перевод, пример и его перевод через |. Выдели ответ квадратными скобками. Повтори слово с другим переводом для нового значения.</p>':'')+
  '<textarea id="source" rows="7" class="space" spellcheck="false" placeholder="'+(adding?'stock | запас | We have enough [stock]. | У нас достаточно запасов.':'Вставь текст экспортированной копии')+'"></textarea>'+
- btn(adding?'prepare':'readpaste','Проверить')+(adding?btn('filepack','Загрузить файл пачек','secondary')+btn('example','Подставить пример','link center'):'')+'<p id="problem" class="warn small"></p>')
+ btn(adding?'prepare':'readpaste','Проверить')+(adding?btn('filepack','Загрузить файл карточек','secondary')+btn('example','Подставить пример','link center'):'')+'<p id="problem" class="warn small"></p>')
 }
 function prepare(text){
  let rows=text.trim().split(/\r?\n/).filter(l=>l.trim()),group=new Map();
@@ -356,11 +442,11 @@ function prepare(text){
   if(!sense[1].some(e=>e[0]===en.replace(m[0],m[1])))sense[1].push([en.replace(m[0],m[1]),ru,m[1]]);
   group.set(k,c)
  }
- return [{name:$('#packname').value.trim()||'Личная подборка',cards:[...group.values()]}]
+ return [{name:'Личная подборка',cards:[...group.values()]}]
 }
 function convertCards(j){
  if(j.cards)return [j];if(Array.isArray(j))return j;
- if(!j.items||!Array.isArray(j.units))throw Error('Это не файл пачек');
+ if(!j.items||!Array.isArray(j.units))throw Error('Это не файл карточек');
  return j.units.map(u=>({name:u.title||'Личная подборка',cards:u.items.map(k=>{
   let it=j.items[k],groups=new Map();
   for(let ex of it.examples){
@@ -393,11 +479,11 @@ function approvePacks(packs){
  let all=newPacks.flatMap(u=>u.cards);
  if(!all.length)throw Error('Нет новых слов. Дубли пропущены.');
  let short=all.filter(c=>c.s.some(s=>s[1].length<3)).length;
- ask('Добавить '+all.length+' '+plural(all.length)+'?',newPacks.length+' пачек. '+(short?'У '+short+' карточек мало примеров, поэтому предложения могут повторяться. ':'')+'Дубли пропущены.','confirmadd','Добавить')
+ ask('Добавить '+all.length+' '+plural(all.length)+'?','Слова будут распределены по 20 в уроке. '+(short?'У '+short+' карточек мало примеров, поэтому предложения могут повторяться. ':'')+'Дубли пропущены.','confirmadd','Добавить')
 }
 function migrate(j){
  if(!j.items||!j.meta||!j.days)throw Error('Нужен файл прогресса Vocab Trainer');
- let s=E.blank();if(j.addon?.units?.length)s.extra=buildExtra(convertCards(j.addon),base.flatMap(u=>u.cards));
+ let s=E.blank();delete s.layout;if(j.addon?.units?.length)s.extra=buildExtra(convertCards(j.addon),base.flatMap(u=>u.cards));
  for(let [i,u] of base.concat(s.extra).entries()){
   let oldUnit=j.meta.activeUnits?.find(a=>a.unit===i+1);
   for(let c of u.cards){
@@ -420,7 +506,7 @@ function migrate(j){
   let U=s.units[i]=E.begin({cards:live});
   if(live.every(c=>s.cards[c.id]?.m?.[0]?.due))E.closeUnit(s,u,U);
   else{
-   let completed=oldUnit?.stagesDone||[];U.stage=[1,2,3].find(k=>!completed.includes(k))||4;
+   let completed=oldUnit?.stagesDone||[];U.stage=[1,2,3].find(k=>!completed.includes(k))||4;U.passed=[1,2,3].filter(k=>completed.includes(k));
    let p=j.meta.paused,t=p?.tasks?.[p.i];
    if(U.stage===1&&p?.unitFlow===i+1&&t?.kind==='introCard')U.pos=Math.max(0,live.findIndex(c=>c.key===t.k))
   }
@@ -448,12 +534,7 @@ $('#file').onchange=async e=>{
  }catch(err){errorUI(err)}
 };
 function removeCard(id){
- E.archive(S,id);normalizeUnit(owner.get(id));
- for(let U of Object.values(S.units)){
-  if(U.done)continue;
-  if(U.bank?.includes(card(id).h))U.bank=null;
-  if(U.options?.includes(id))U.options=null
- }
+ E.archive(S,id,card(id).h);normalizeUnit(owner.get(id));
  if(S.review&&!S.review.q.length)S.review=null;
  save();modal.close();go(view,view==='lesson')
 }
@@ -469,7 +550,8 @@ function doNext(){
 async function action(a,b){
  if(!ready||!a)return;
  let [cmd,id]=a.split(':');
- if(['today','dict','data','prog'].includes(cmd)){if(view==='lesson'||view==='review')db.flush();go(cmd);return}
+ if(cmd==='back'){exitLesson();return}
+ if(['today','dict','data','prog'].includes(cmd)){capturePosition();if(view==='lesson'||view==='review')db.flush();go(cmd);return}
  if(cmd==='say'){say(b.dataset.text);return}
  if(cmd==='dismiss'){modal.close();return}
  if(cmd==='reload'){location.reload();return}
@@ -482,8 +564,8 @@ async function action(a,b){
  case 'recognize':recognize();break;
  case 'confirmPrior':{
   prior=[...modal.querySelectorAll('input:checked')].map(x=>Number(x.value));
-  if(!prior.length){modal.querySelector('p').textContent='Сначала выбери одну или несколько пачек.';break}
-  ask('Перенести в повторение?','Номера пачек — '+prior.map(i=>i+1).join(', ')+'. Они будут считаться пройденными. Быстрое повторение станет доступно сегодня. Слова из архива останутся в архиве.','applyPrior','В повторение');break
+  if(!prior.length){modal.querySelector('p').textContent='Сначала выбери один или несколько уроков.';break}
+  ask('Перенести в повторение?','Номера уроков — '+prior.map(i=>i+1).join(', ')+'. Они будут считаться пройденными. Быстрое повторение станет доступно сегодня. Слова из архива останутся в архиве.','applyPrior','В повторение');break
  }
  case 'applyPrior':{
   for(let i of prior){
@@ -492,17 +574,18 @@ async function action(a,b){
     E.closeUnit(S,u,U);U.manual=true;
     for(let c of active(u))for(let m of S.cards[c.id].m)m.due=day()
   }
-  prior=[];save();go('today');toast('Пачки добавлены в повторение');break
+  prior=[];save();go('today');toast('Уроки добавлены в повторение');break
  }
  case 'conflict':checkImport(JSON.parse(localStorage.getItem(db.key+'.conflict')).state);break;
  case 'unit':startUnit(Number(id));break;
+ case 'stage':changeStage(Number(id));break;
  case 'cat':catalog=id;go('today',false);break;
  case 'archive':case 'yesarchive':removeCard(id);break;
  case 'askArchive':ask('Убрать из обучения?',card(id).h+' исчезнет из всех упражнений и повторений.','yesarchive:'+id,'В архив');break;
  case 'restore':{
    let r=E.state(S,id);r.a=false;let u=units[owner.get(id)],U=S.units[owner.get(id)];
+   if(U)E.amendPages(U,id,true);
    if(U?.done||r.m.some(m=>m?.due)){E.enroll(S,card(id));r.m.forEach(m=>{if(m)m.due=day()})}
-   else if(U){for(let k=1;k<6;k++)if(!U.orders[k].includes(id))U.orders[k].push(id);U.bank=null;U.feedback=null}
    save();modal.close();go(view,false);toast('Слово возвращено');break
  }
  case 'next':doNext();break;
@@ -535,7 +618,9 @@ async function action(a,b){
  case 'import':pickFile('progress');break;
  case 'readpaste':checkImport(JSON.parse($('#source').value));break;
  case 'old':checkImport(old);break;
- case 'confirmadd':S.extra.push(...newPacks);index();newPacks=[];save();catalog='all';go('today');toast('Добавлено в конец списка');break;
+ case 'confirmadd':{
+  const before=units;S.extra.push(...newPacks);index();E.regroup(S,before,units);newPacks=[];save();catalog='all';go('today');toast('Слова добавлены в конец списка');break
+ };
  case 'restoreFile':{
   try{localStorage.setItem(db.key+'.bak',JSON.stringify({state:S,base:db.base}));db.backTime=new Date().toDateString()}catch{throw Error('Не удалось сохранить текущую копию. Освободи место.')}
   S=pending;pending=null;old=null;index();save();go('today');break
@@ -554,7 +639,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
  if(e.target.matches('select[data-key]')){
-  let U=current(),k=e.target.dataset.key;U.choices[k]=e.target.value;U.scrollId=k;
+  let U=current(),k=e.target.dataset.key;U.choices[k]=e.target.value;U.scrollId=k;U.anchor=null;U.scrollY=Math.max(0,Math.round(window.scrollY||0));
   syncBank();
   $('#filled').textContent='Заполнено '+Object.values(U.choices).filter(Boolean).length+' из '+U.orders[U.stage].length;
   save()
@@ -562,18 +647,26 @@ document.addEventListener('change',e=>{
 });
 document.addEventListener('submit',e=>{if(e.target.id==='write'){e.preventDefault();answer()}});
 window.addEventListener('online',()=>db?.flush());
-document.addEventListener('visibilitychange',()=>{if(document.hidden)db?.flush();else if(ready&&['today','prog'].includes(view))go(view,false)});
-window.addEventListener('pagehide',()=>db?.flush());
+document.addEventListener('visibilitychange',()=>{if(document.hidden){capturePosition();db?.flush()}else if(ready&&['today','prog'].includes(view))go(view,false)});
+window.addEventListener('pagehide',()=>{capturePosition();db?.flush()});
 window.addEventListener('storage',e=>{if(db&&e.key===db.key&&e.newValue&&JSON.parse(e.newValue).stamp!==db.stamp)db.conflict()});
 async function init(){
  try{
-  if(tg?.initData){tg.ready();tg.expand();tg.BackButton?.onClick(()=>modal.open?modal.close():go('today'));if(tg.isVersionAtLeast('6.1'))tg.setHeaderColor('#0c1120')}
+  if(tg?.initData){tg.ready();tg.expand();tg.BackButton?.onClick(exitLesson);if(tg.isVersionAtLeast('6.1'))tg.setHeaderColor('#0c1120')}
  }catch{}
  let res=await fetch('vocab.json');if(!res.ok)throw Error('Словарь недоступен');
  base=await res.json();
  db=new VTStore.Store(tg,x=>E.validate(x,base),syncUI);
  S=await db.load();index();
  try{let j=JSON.parse(localStorage.getItem('vocabTrainer.v1'));if(j?.items&&Object.values(j.items).some(r=>r.st!=='inbox')&&!S.updated&&!Object.keys(S.cards).length)old=j}catch{}
- ready=true;go('today');
+ ready=true;
+ if(browser)try{
+  browser.scrollRestoration='manual';
+  let st=browser.state;
+  if(st?.child&&st.vocabScreen==='lesson'&&S.units[st.unit]&&!db.frozen){
+   idx=st.unit;view='lesson';go('lesson');return
+  }
+ }catch{}
+ go('today');
 }
 init().catch(e=>{app.innerHTML='<section class="panel"><h2>Не удалось открыть тренажёр</h2><p class="sub">'+H(e.message)+'</p><button class="primary" id="retry">Повторить загрузку</button></section>';$('#retry').onclick=()=>location.reload()});
