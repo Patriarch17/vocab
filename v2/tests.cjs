@@ -1,0 +1,163 @@
+'use strict';
+// Run with Node 22+ from any working directory. No network or Telegram account.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'),vm=require('node:vm');
+const E=global.Vocab=require('./engine.js'),{Store,Cloud,pack,unpack}=require('./storage.js');
+const base=require('./vocab.json'),cards=base.flatMap(u=>u.cards),check=s=>E.validate(s,base);
+const start='2026-12-28',plus=n=>E.plus(start,n),copy=structuredClone;
+function training(){
+ const s=check(E.blank()),kinds=new Map();
+ assert.equal(cards.length,949);
+ for(let [i,u] of base.entries()){
+  const U=s.units[i]=E.begin(u);
+  for(const c of u.cards){
+   const a=E.row(c,3),b=E.row(c,5);
+   assert.notEqual(a.e[0],b.e[0],c.h);
+   assert.equal(b.i,c.s.length>1?1:0);
+   const q=E.question(c,0,0,true);
+   kinds.set(q.kind,(kinds.get(q.kind)||0)+1);
+   for(let [j,entry] of c.s.entries()){
+    assert.ok(entry[1].length>=3);
+    const questions=entry[1].map((_,n)=>E.question(c,j,n));
+    for(const t of [q,...questions]){
+     assert.ok(t.target&&t.target.length<=180,c.h);
+     for(const [e,x] of t.lines){assert.ok(e[0].includes(x));assert.equal(E.spell(x,t.target),'yes')}
+    }
+   }
+  }
+  E.closeUnit(s,u,U,start);
+ }
+ assert.equal(kinds.size,3);assert.equal(E.due(s,cards,plus(2)).length,0);
+ assert.equal(E.due(s,cards,plus(3)).length,1114);
+ let id=cards[0].id,m=s.cards[id].m[0];
+ assert.equal(E.grade(s,id,0,'yes',plus(2)),false);
+ let d=0;
+ for(let delay of [3,7,14,30,60,120,240,240]){
+  d+=delay;assert.equal(m.due,plus(d));assert.equal(E.grade(s,id,0,'yes',plus(d)),true);
+  assert.equal(E.grade(s,id,0,'yes',plus(d)),false)
+ }
+ assert.ok(m.solid);assert.equal(s.cards[id].m[1].due,plus(3));
+ assert.ok(E.grade(s,id,0,'no',m.due));assert.equal(m.miss,1);assert.equal(m.due,E.plus(m.last,1));
+ assert.ok(!m.solid);
+ const other=cards[20].id;E.grade(s,other,0,'no',plus(3));
+ assert.equal(E.due(s,cards,plus(4))[0].id,other);
+ E.archive(s,other);assert.ok(!E.due(s,cards,plus(10)).some(t=>t.id===other));
+ assert.equal(E.grade(s,other,0,'yes',plus(9)),false);
+ assert.equal(E.spell('  It’s  NICE! ','it\'s nice'),'yes');assert.equal(E.spell('recievED','received'),'typo');
+ assert.equal(E.spell('bid','bad'),'no');assert.equal(E.spell('','everything'),'no');
+ assert.throws(()=>check({...s,days:{foo:'broken'}}));
+ console.log(base.length+' packs, '+cards.length+' cards, 1114 meanings. Modes',Object.fromEntries(kinds));
+ return check(s)
+}
+class API{
+ constructor(){this.k=new Map()}
+ getItems(keys,cb){if(this.off)return cb('offline');cb(null,Object.fromEntries(keys.filter(k=>this.k.has(k)).map(k=>[k,this.k.get(k)])))}
+ setItem(k,v,cb){
+  assert.ok(/^[a-z0-9_]+$/.test(k));assert.ok(v.length<=4096);
+  if(this.off||k===this.fail)return cb('offline');
+  this.k.set(k,v);assert.ok(this.k.size<=1024);cb(null,true)
+ }
+}
+function phone(){
+ let data=new Map();
+ global.localStorage={getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)};
+ return data
+}
+async function storage(s){
+ const api=new API(),cloud=new Cloud(api);
+ assert.deepEqual(await unpack(await pack(s)),s);
+ const a=await cloud.put(s,'');assert.ok(a.n>1);
+ let bstate=copy(s);bstate.updated=77;
+ const b=await cloud.put(bstate,a.rev);
+ assert.deepEqual(await cloud.read(b.prev),s);
+ api.fail='vt2_2_1';await assert.rejects(cloud.put(s,b.rev));
+ assert.equal((await cloud.head()).rev,b.rev);assert.deepEqual(await cloud.read(b),bstate);
+ api.fail='v2_head';await assert.rejects(cloud.put(s,b.rev));
+ assert.deepEqual(await cloud.read(await cloud.head()),bstate);
+ api.fail=null;await assert.rejects(cloud.put(s,a.rev),/conflict/);
+ const tg={initDataUnsafe:{user:{id:22}},initData:'demo',isVersionAtLeast:()=>true,CloudStorage:api};
+ const store=()=>new Store(tg,check,()=>{});
+ phone();let db=store();assert.deepEqual(await db.load(),bstate);
+ db.save(s);await db.flush();clearTimeout(db.timer);
+ assert.ok(!db.dirty&&db.at);assert.match(db.status(),/^В Telegram/);
+ phone();db=store();assert.deepEqual(await db.load(),s);
+ const latest=await cloud.head();api.k.set(cloud.key(latest,0),'corrupt');
+ phone();db=store();assert.deepEqual(await db.load(),bstate);assert.ok(db.recovered);
+ api.off=true;phone();db=store();await db.load();assert.ok(db.frozen);
+ db.save(E.blank());assert.equal(await localStorage.getItem(db.key),null);
+ api.off=false;api.k.clear();phone();db=store();const v=await db.load();
+ v.units[0]=E.begin(base[0]);v.units[0].pos=8;db.save(v);
+ api.off=true;await db.flush();clearTimeout(db.timer);assert.ok(db.dirty);
+ api.off=false;let reopened=store();assert.deepEqual(await reopened.load(),v);
+ await reopened.flush();clearTimeout(reopened.timer);assert.equal(reopened.dirty,false);
+ let cold=phone();db=store();assert.equal((await db.load()).units[0].pos,8);
+ let pending=copy(db.state);pending.units[0].pos=10;
+ db.save(pending);clearTimeout(db.timer);
+ const previous=copy(pending);previous.units[0].pos=9;
+ await cloud.put(previous,db.base);db=store();await db.load();assert.ok(db.remoteConflict);
+ await db.resolve(true);assert.equal(db.state.units[0].pos,9);
+ assert.equal(JSON.parse(cold.get(db.key+'.conflict')).state.units[0].pos,10);
+ const web=new Store(null,check,()=>{});assert.deepEqual(await web.load(),E.blank());
+ let one=E.blank();one.units[0]=E.begin(base[0]);one.units[0].pos=7;web.save(one);
+ const reloaded=new Store(null,check,()=>{});assert.deepEqual(await reloaded.load(),one);
+ console.log('Local resume, offline retry, cold restore, partial write, corruption, stale client and conflict OK. Full course starts at '+a.n+' compressed blocks.')
+}
+
+function actions(){
+ const root={value:'',querySelectorAll:()=>[],dataset:{},close(){},showModal(){}};
+ const ctx={Vocab:E,baseData:base,assert,structuredClone,crypto,console,setTimeout:()=>1,clearTimeout(){},
+  document:{querySelector:()=>root,addEventListener(){}},window:{addEventListener(){},scrollTo(){}}};
+ const code=fs.readFileSync(__dirname+'/app.js','utf8').split('\ninit().catch')[0];
+ const exercises=async()=>{
+  base=baseData;S=E.blank();index();ready=true;db={save(){},flush(){}};
+  prior=[0,1];await action('applyPrior');
+  assert.equal(nextIndex(),2);assert.ok(due().length>=40);
+  assert.equal(Object.keys(S.days).length,0);E.validate(S,base);
+  S=E.blank();index();
+  startUnit(0);for(let j=0;j<5;j++)doNext();
+  let pair=current().pairs,solved=pair.left[0];pair.solved.push(solved);removeCard(solved);
+  assert.equal(pair.left.length,4);assert.equal(pair.solved.length,0);assert.equal(current().pos,4);
+  assert.ok(current().orders.every(a=>!a.includes(solved)));E.validate(S,base);
+  S=E.blank();index();
+  for(let i=0;i<units.length;i++){
+   startUnit(i);let U=current(),steps=0;
+   while(!U.done){
+    if(++steps>600)throw Error('Unfinished pack '+i);
+    let id=U.orders[U.stage][U.pos];
+    if(U.pairs){
+     for(let k of U.pairs.left){await action('left:'+k);await action('right:'+k)}
+     assert.equal(U.pairs.solved.length,U.pairs.left.length);await action('paired');continue
+    }
+    if(U.stage===2)await action('pick:'+id);
+    if([3,5].includes(U.stage)){
+     for(let k of U.orders[U.stage]){
+      let val=E.row(card(k),U.stage).e.at(-1);assert.ok(U.bank.includes(val));U.choices[k]=val
+     }
+     checkBank();assert.equal(U.feedback.n,U.orders[U.stage].length)
+    }
+    if(U.stage===4){$('#answer').value=quizInfo().q.target;answer();assert.equal(U.feedback.result,'yes')}
+    doNext()
+   }
+   assert.equal(Object.keys(U.stats).length,0);E.validate(S,base)
+  }
+  for(let r of Object.values(S.cards))for(let m of r.m)m.due=day();
+  startReview();assert.equal(S.review.total,10);let t=S.review.q[0],m=S.cards[t.id].m[t.i];
+  answer(true);assert.equal(m.miss,1);assert.ok(S.review.feedback.undo);
+  undo();assert.equal(S.cards[t.id].m[t.i].miss,0);
+  answer(true);reviewNext();assert.equal(S.review.q.length,10);
+  while(S.review){$('#answer').value=quizInfo().q.target;answer();reviewNext()}
+  assert.equal(S.days[day()].n,10);assert.equal(S.days[day()].ok,9);
+  assert.equal(report.ok,9);assert.equal(report.done,10);
+  E.validate(S,base);go('prog');go('dict');go('today');
+  E.archive(S,t.id);startDrill([card(t.id)],'archive');answer(true);reviewNext();
+  assert.ok(ar(t.id));assert.equal(S.days[day()].n,10);
+  await action('restore:'+t.id);assert.ok(!ar(t.id));
+  const lines=Array.from({length:21},(_,i)=>'zexample'+i+' | пример | A [zexample'+i+']. | Пример.').join('\n');
+  const extra=buildExtra(prepare(lines),list);assert.equal(extra.length,2);
+  S.extra=extra;index();assert.equal(list.length,970);
+  E.validate(S,base);
+  console.log('Played through all stages of 47 packs, pairs, undo, review, archive and import in the controller test.')
+ };
+ return vm.runInNewContext(code+'\n('+exercises.toString()+')()',ctx)
+}
+(async()=>{const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});
