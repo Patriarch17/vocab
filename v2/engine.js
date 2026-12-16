@@ -16,6 +16,17 @@ const Vocab = (() => {
    state(S,c.id).seen=true;
    c.s.forEach((_,i)=>{let m=meaning(S,c.id,i);if(!m.due){m.level=0;m.due=plus(d,3);m.start=d}})
  }
+ function extendReviews(S,cards,d=today()){
+   let changed=false;
+   for(const c of cards){
+     const r=S.cards[c.id];
+     if(!r||r.a||r.m.length>=c.s.length||!r.m.some(m=>m?.due))continue;
+     const start=r.m.length;
+     for(let i=start;i<c.s.length;i++)Object.assign(meaning(S,c.id,i),{start:d,due:plus(d,3)});
+     changed=true
+   }
+   return changed
+ }
  function closeUnit(S,u,U,d=today()){
    U.done=d;U.stage=6;U.passed=stages.slice();U.pages={};Object.assign(U,fresh());
    u.cards.forEach(c=>enroll(S,c,d))
@@ -214,7 +225,10 @@ const Vocab = (() => {
    return x.slice(1)===y||x===y.slice(1)||x.slice(1)===y.slice(1)||
      (x[0]===y[1]&&x[1]===y[0]&&x.slice(2)===y.slice(2))?'typo':'no'
  }
- function row(c,stage){
+ function row(c,stage,bank){
+   // A saved bank must keep the prompt matching its original options.
+   const previous=c.previousContext?.[stage===3?0:1];
+   if(previous&&bank?.includes(previous.at(-1)))return {i:0,e:previous};
    let i=stage===5&&c.s.length>1?1:0;
    let a=c.s[i][1],j=c.s.length>1?1:a.length>=4?(stage===3?2:3):stage===3?1:2;
    return {i,e:a[j%a.length]}
@@ -283,6 +297,6 @@ const Vocab = (() => {
    if(undo&&(!date(undo.day)||!mOK(undo.m)||undo.stats&&!dayOK(undo.stats)))throw Error('Повреждён последний ответ');
    return S
  }
- return {stages,course,regroup,unitName,initStages,jump,nextOpen,finish,amendPages,today,plus,diff,steps,norm,mix,blank,state,meaning,enroll,closeUnit,due,grade,begin,archive,spell,row,question,pickOptions,validate};
+ return {extendReviews,stages,course,regroup,unitName,initStages,jump,nextOpen,finish,amendPages,today,plus,diff,steps,norm,mix,blank,state,meaning,enroll,closeUnit,due,grade,begin,archive,spell,row,question,pickOptions,validate};
 })();
 if(typeof module!=='undefined')module.exports=Vocab;

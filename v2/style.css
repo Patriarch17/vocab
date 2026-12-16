@@ -66,3 +66,16 @@ dialog{width:min(92%,540px);max-height:89dvh;color:var(--ink);padding:18px}dialo
 @media(max-width:359px){.steps{gap:3px}.step{font-size:10.5px;border-radius:10px}.unit{gap:8px;padding:13px 11px}.unitTitle{font-size:16px}.unitHint{font-size:12px}.unit .size{font-size:13px}}
 @media(max-height:500px){.sticky{position:static}.step{min-height:43px}.digit{display:none}}
 #app{overflow-anchor:none}
+.bank .answerPick{width:100%;display:block;text-align:left;font-weight:400;overflow-wrap:anywhere}
+.answerPick .sentence{display:block}
+.answerPick .answerLabel{display:block;text-align:center;padding:10px 8px;border-radius:12px;background:#212f4b;color:#d1d5ff;font-weight:600}
+.bank .gap.chosen{display:inline;border:0;padding:0;color:#c0bbff;font-weight:650;text-decoration:underline;text-underline-offset:4px}
+.bank.missing{border-color:var(--warn)}.missing .answerLabel,.missing .gap{color:var(--warn)}
+.pickHead{position:sticky;top:-18px;z-index:1;margin:-18px -18px 6px;padding:12px 18px;background:var(--card);border-bottom:1px solid var(--line)}
+.choice{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px}
+.choice small{flex:none;max-width:40%}
+.pickHead p{max-height:25dvh;overflow:auto}
+dialog:has(.pickHead){overscroll-behavior:contain}
+.bank .translation{font-size:16px;color:#dde3f4}
+.bank .meaning{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;color:#bac5e0}
+#checkCount{font-size:14px;border-radius:12px;background:#0002;padding:2px 8px}

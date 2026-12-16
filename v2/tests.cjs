@@ -8,6 +8,10 @@ const start='2026-12-28',plus=n=>E.plus(start,n),copy=structuredClone;
 function training(){
  const s=check(E.blank()),kinds=new Map();
  assert.equal(cards.length,949);
+ const examples=cards.flatMap(c=>c.s.flatMap(([g,es])=>es));
+ assert.equal(examples.length,3979);
+ assert.equal(new Set(examples.map(e=>e[0])).size,examples.length);
+ for(let [en,ru] of examples){assert.match(en,/[A-Za-z]/);assert.match(ru,/[А-Яа-яЁё]/)}
  for(let [i,u] of base.entries()){
   const U=s.units[i]=E.begin(u);
   for(const c of u.cards){
@@ -28,7 +32,7 @@ function training(){
   E.closeUnit(s,u,U,start);
  }
  assert.equal(kinds.size,3);assert.equal(E.due(s,cards,plus(2)).length,0);
- assert.equal(E.due(s,cards,plus(3)).length,1114);
+ assert.equal(E.due(s,cards,plus(3)).length,1131);
  let id=cards[0].id,m=s.cards[id].m[0];
  assert.equal(E.grade(s,id,0,'yes',plus(2)),false);
  let d=0;
@@ -46,7 +50,7 @@ function training(){
  assert.equal(E.spell('  It’s  NICE! ','it\'s nice'),'yes');assert.equal(E.spell('recievED','received'),'typo');
  assert.equal(E.spell('bid','bad'),'no');assert.equal(E.spell('','everything'),'no');
  assert.throws(()=>check({...s,days:{foo:'broken'}}));
- console.log(base.length+' packs, '+cards.length+' cards, 1114 meanings. Modes',Object.fromEntries(kinds));
+ console.log(base.length+' packs, '+cards.length+' cards, 1131 meanings. Modes',Object.fromEntries(kinds));
  return check(s)
 }
 function navigation(){
@@ -154,12 +158,76 @@ async function storage(s){
 }
 
 function actions(){
- const root={value:'',querySelectorAll:()=>[],dataset:{},close(){},showModal(){}};
+ const root={value:'',querySelectorAll:()=>[],dataset:{},close(){this.open=false},showModal(){this.open=true}};
  const ctx={Vocab:E,baseData:raw,assert,structuredClone,crypto,console,setTimeout:()=>1,clearTimeout(){},
-  document:{querySelector:()=>root,addEventListener(){}},window:{addEventListener(){},scrollTo(){}}};
+  document:{querySelector:((els={})=>key=>els[key]??={...root})(),addEventListener(){}},window:{addEventListener(){},scrollTo(){}}};
  const code=fs.readFileSync(__dirname+'/app.js','utf8').split('\ninit().catch')[0];
  const exercises=async()=>{
   base=baseData;S=E.blank();index();ready=true;db={save(){},flush(){}};
+  // Restore a v2.1 Unit 04 session with a missing fifth answer. No native
+  // picker state is consulted, including on undo and on cross-stage resume.
+  const unit=units[3],source=E.begin(unit);
+  S.units[3]=source;idx=3;
+  for(let id of ['77','79','80'])E.archive(S,id,card(id).h);
+  E.finish(S,unit,source);E.finish(S,unit,source);
+  let first=['61','64','62','73','69','74','78'];
+  source.orders[3]=first.concat(source.orders[3].filter(k=>!first.includes(k)));
+  for(let k of source.orders[3])if(k!=='69')source.choices[k]=E.row(card(k),3).e.at(-1);
+  source.bank=source.orders[3].map(k=>E.row(card(k),3).e.at(-1));
+  S=E.validate(JSON.parse(JSON.stringify(S)),base);index();startUnit(3);
+  assert.equal(current().passed.join(','),'1,2');
+  assert.equal(current().orders[3].length,17);
+  assert.equal(Object.keys(current().choices).length,16);
+  assert.ok(app.innerHTML.includes('16 / 17'));
+  const elements={};
+  const element=id=>elements[id]??={classList:{toggle(){},remove(){}},scrollIntoView(){this.scrolled=true},querySelector:element,setAttribute(){}};
+  document.getElementById=element;
+  checkBank();
+  assert.equal(current().feedback,null);
+  assert.ok(elements.r69.scrolled);
+  assert.ok($('#toast').textContent.includes('№ 5'));
+  async function chooseAnswer(id,value){
+    await action('options:'+id);
+    assert.ok(modal.open);
+    const index=current().bank.indexOf(value);
+    assert.ok(index>=0);
+    assert.ok(modal.innerHTML.includes('data-index="'+index+'"'));
+    await action('choose:'+id,{dataset:{index}});
+    assert.equal(current().choices[id],value);
+    assert.ok(!modal.open)
+  }
+  await chooseAnswer('69','Managerial');
+  assert.equal($('#checkCount').textContent,'17 / 17');
+  await action('stage:5');assert.equal(Object.keys(current().choices).length,0);
+  await action('stage:3');
+  checkBank();assert.equal(current().feedback.n,17);
+  assert.equal((app.innerHTML.match(/class="translation"/g)||[]).length,17);
+  assert.ok(app.innerHTML.includes('распределение ролей'));
+  undo();await chooseAnswer('69','assignment');
+  assert.equal(current().choices['62'],'assignment');
+  checkBank();assert.equal(current().feedback.n,16);
+  assert.ok(app.innerHTML.includes('Твой ответ · assignment'));
+  assert.ok(app.innerHTML.includes('data-text="Managerial mistakes cost the project three months."'));
+  assert.ok(app.innerHTML.includes('Из-за управленческих ошибок'));
+  undo();await chooseAnswer('69','Managerial');checkBank();doNext();
+  await action('stage:5');await chooseAnswer('62','assignment');
+  checkBank(true);assert.equal(current().feedback.n,1);
+  assert.ok(app.innerHTML.includes('data-text="Seat assignment is automatic."'));
+  assert.ok(app.innerHTML.includes('Места распределяются автоматически.'));
+  undo();
+  for(let k of current().orders[5])await chooseAnswer(k,E.row(card(k),5).e.at(-1));
+  checkBank();assert.equal(current().feedback.n,17);doNext();
+  assert.equal(current().stage,4);
+  const enrolled=E.blank(),assignment=card('62');
+  E.enroll(enrolled,assignment,'2026-09-01');
+  enrolled.cards['62'].m.length=2;
+  let saved=JSON.stringify(enrolled.cards['62'].m);
+  assert.ok(E.extendReviews(enrolled,[assignment],'2026-12-16'));
+  assert.equal(JSON.stringify(enrolled.cards['62'].m.slice(0,2)),saved);
+  assert.equal(enrolled.cards['62'].m[2].due,'2026-12-19');
+  assert.ok(!E.extendReviews(enrolled,[assignment]));
+  console.log('Unit 04: 17 active, old draft, missing #5, editing, duplicate choices, translations, speech payload, skip, and review history OK.');
+  S=E.blank();index();
   prior=[0,1];await action('applyPrior');
   assert.equal(nextIndex(),2);assert.ok(due().length>=40);
   assert.equal(Object.keys(S.days).length,0);E.validate(S,base);
@@ -200,7 +268,13 @@ function actions(){
      for(let k of U.orders[U.stage]){
       let val=E.row(card(k),U.stage).e.at(-1);assert.ok(U.bank.includes(val));U.choices[k]=val
      }
-     checkBank();assert.equal(U.feedback.n,U.orders[U.stage].length)
+     checkBank();assert.equal(U.feedback.n,U.orders[U.stage].length);
+     for(let k of U.orders[U.stage]){
+      const {e}=E.row(card(k),U.stage);
+      assert.ok(app.innerHTML.includes('data-text="'+H(e[0])+'"'),k);
+      assert.ok(app.innerHTML.includes('class="translation">'+H(e[1])+'</p>'),k);
+      assert.ok(app.innerHTML.includes('<mark>'+H(e.at(-1))+'</mark>'),k)
+     }
     }
     if(U.stage===4){$('#answer').value=quizInfo().q.target;answer();assert.equal(U.feedback.result,'yes')}
     doNext()
