@@ -276,7 +276,22 @@ function actions(){
       assert.ok(app.innerHTML.includes('<mark>'+H(e.at(-1))+'</mark>'),k)
      }
     }
-    if(U.stage===4){$('#answer').value=quizInfo().q.target;answer();assert.equal(U.feedback.result,'yes')}
+    if(U.stage===4){
+     const {q,c}=quizInfo();
+     const tracks=()=>Array.from(app.innerHTML.matchAll(/data-a="say" [^>]*data-text="([^"]*)"/g),m=>m[1]);
+     const expected=[...q.lines.map(([e])=>H(e[0])),H(c.h)];
+     assert.equal(tracks().length,0,c.h);
+     if(c.h==='workflow'){
+       assert.deepEqual(expected,['We automated the workflow.','workflow']);
+       $('#answer').value='wrong';answer();
+       assert.deepEqual(tracks(),expected);undo();
+       assert.equal(tracks().length,0);
+       answer(true);assert.deepEqual(tracks(),expected);undo()
+     }
+     $('#answer').value=q.target;answer();assert.equal(U.feedback.result,'yes');
+     assert.deepEqual(tracks(),expected,c.h);
+     assert.equal((app.innerHTML.match(/aria-label="Прослушать предложение/g)||[]).length,q.lines.length)
+    }
     doNext()
    }
    assert.equal(Object.keys(U.stats).length,0);E.validate(S,base)

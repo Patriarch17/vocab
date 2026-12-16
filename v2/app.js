@@ -8,7 +8,7 @@ const bar=(x,total)=>'<div class="progress"><i style="width:'+Math.min(100,100*x
 const day=E.today,fmt=d=>d===day()?'сегодня':d===E.plus(day(),1)?'завтра':d?new Date(d+'T12:00').toLocaleDateString('ru',{day:'numeric',month:'short',...(d.slice(0,4)!==day().slice(0,4)?{year:'numeric'}:{})}):'—';
 const line=(l,r)=>'<div class="statline"><span>'+l+'</span><b>'+r+'</b></div>';
 const cap=t=>'<div class="caps">'+t+'</div>';
-const speech=t=>btn('say',icon('sound',19),'circle','aria-label="Прослушать" data-text="'+H(t)+'"');
+const speech=(t,label='Прослушать')=>btn('say',icon('sound',19),'circle','aria-label="'+H(label)+'" data-text="'+H(t)+'"');
 const art='<svg class="art" viewBox="0 0 120 114" fill="none" aria-hidden="true"><g transform="rotate(-17 52 56)"><rect x="14" y="16" width="65" height="82" rx="11" fill="#497fa9" stroke="#90e1fb" stroke-width="2"/></g><g transform="rotate(-4 58 58)"><rect x="27" y="14" width="66" height="84" rx="11" fill="#5367dc" stroke="#a0baff" stroke-width="2"/></g><g transform="rotate(12 68 55)"><rect x="40" y="12" width="66" height="85" rx="11" fill="#e5e6ff"/><path d="M57 78H88M57 69H80" stroke="#8686d7" stroke-width="4" stroke-linecap="round"/><text x="52" y="56" font-size="30" font-weight="700" fill="#42418d">Aa</text></g><path d="M104 4 107 11 115 14 107 17 104 25 101 17 94 14 101 11Z" fill="#89fae3"/></svg>';
 let base,units,list,map,owner,S,db,view='today',idx=0,filter='all',search='',catalog='all',drill,report,old,ready=false,toastId,sessionView,dictPage=100;
 const ar=id=>!!S.cards[id]?.a,card=id=>map.get(id),active=u=>u.cards.filter(c=>!ar(c.id)),due=()=>E.due(S,list),current=()=>S.units[idx];
@@ -337,7 +337,13 @@ function bank(U,u){
 
 function typed(obj,c,q,i,next){
  let title={write:'Впиши слово или фразу',piece:'Восстанови часть выражения',double:'Один ответ для двух пропусков'}[q.kind],f=obj.feedback;
- let lines=q.lines.map(([e,a])=>'<p class="sentence" lang="en">'+fragment(e,a,!f)+'</p>'+(f?'<p class="sub">'+H(e[1])+'</p>':'')).join('');
+ let lines=q.lines.map(([e,a],n)=>{
+   const sentence='<p class="sentence" lang="en">'+fragment(e,a,!f)+'</p>';
+   if(!f)return sentence;
+   const label='Прослушать предложение'+(q.lines.length>1?' '+(n+1):'');
+   return '<div class="recallExample"><div class="spread">'+sentence+speech(e[0],label)+'</div>'+
+     '<p class="sub">'+H(e[1])+'</p></div>'
+ }).join('');
  let out='<h2>'+title+'</h2>'+lines;
  if(f)return out+feedback(f,c,next);
  if(q.kind!=='double')out+='<p class="sub">'+H(view==='lesson'?gloss(c):c.s[i][0])+'</p>';
@@ -348,7 +354,7 @@ function feedback(f,c,next){
  let desc={yes:'Верно',no:'Пока не получилось',typo:'Похоже на опечатку · проверим ещё раз',hint:'С подсказкой · закрепим позже'};
  return '<div class="response"><b class="'+(f.result==='yes'?'ok':f.result==='no'?'bad':'warn')+'">'+desc[f.result]+'</b>'+
  (f.text&&f.result!=='yes'?'<p class="sub">Твой ответ · '+H(f.text)+'</p>':'')+
- '<div class="spread"><h2>'+H(f.target||c.h)+'</h2>'+speech(c.h)+'</div><div class="sub">'+H(c.h)+' · '+H(gloss(c))+'</div>'+
+ '<div class="spread"><h2>'+H(f.target||c.h)+'</h2>'+speech(c.h,'Прослушать слово или выражение')+'</div><div class="sub">'+H(c.h)+' · '+H(gloss(c))+'</div>'+
  (f.next?'<p class="sub">Следующая проверка · '+fmt(f.next)+'</p>':'')+'</div>'+btn(next,'Дальше')+btn('undo','Отменить ответ','link center')
 }
 function checkBank(allowMissing=false){
@@ -469,7 +475,7 @@ function settings(){
  btn('export','Скачать прогресс')+btn('clipboard','Скопировать прогресс','link center')+
  (!db.frozen?btn('import','Открыть файл прогресса','secondary')+btn('paste','Вставить копию','secondary')+btn('backup','Предыдущая копия','link center')+(old?btn('old','Перенести старый профиль','link center'):''):'')+'</section>'+
  (!db.frozen?'<section class="panel"><h2>Уже проходил уроки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых уроков. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные уроки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Новые слова дополнят последний урок до 20. За ним появится следующий.</p>'+btn('add','Добавить слова','secondary')+'</section>':'')+
- '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.2 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
+ '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.2.1 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
 }
 let pending=null, fileMode='',newPacks=[],prior=[];
 function recognize(){

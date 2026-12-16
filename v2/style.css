@@ -79,3 +79,7 @@ dialog:has(.pickHead){overscroll-behavior:contain}
 .bank .translation{font-size:16px;color:#dde3f4}
 .bank .meaning{border-top:1px solid var(--line);margin-top:12px;padding-top:10px;color:#bac5e0}
 #checkCount{font-size:14px;border-radius:12px;background:#0002;padding:2px 8px}
+.recallExample{margin-top:12px}
+.recallExample+.recallExample{border-top:1px solid var(--line);padding-top:12px}
+.recallExample .spread{align-items:flex-start}
+.recallExample .sentence{min-width:0;margin:7px 0 0}
