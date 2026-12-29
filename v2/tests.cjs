@@ -7,9 +7,9 @@ const raw=require('./vocab.json'),base=E.course(raw),cards=base.flatMap(u=>u.car
 const start='2026-12-28',plus=n=>E.plus(start,n),copy=structuredClone;
 function training(){
  const s=check(E.blank()),kinds=new Map();
- assert.equal(cards.length,949);
+ assert.equal(cards.length,1069);
  const examples=cards.flatMap(c=>c.s.flatMap(([g,es])=>es));
- assert.equal(examples.length,3979);
+ assert.equal(examples.length,4663);
  assert.equal(new Set(examples.map(e=>e[0])).size,examples.length);
  for(let [en,ru] of examples){assert.match(en,/[A-Za-z]/);assert.match(ru,/[А-Яа-яЁё]/)}
  for(let [i,u] of base.entries()){
@@ -17,7 +17,8 @@ function training(){
   for(const c of u.cards){
    const a=E.row(c,3),b=E.row(c,5);
    assert.notEqual(a.e[0],b.e[0],c.h);
-   assert.equal(b.i,c.s.length>1?1:0);
+   assert.equal(b.i,c.contexts?.[1]??(c.s.length>1?1:0));
+   if(c.s.length>1)assert.notEqual(a.i,b.i,c.h);
    const q=E.question(c,0,0,true);
    kinds.set(q.kind,(kinds.get(q.kind)||0)+1);
    for(let [j,entry] of c.s.entries()){
@@ -32,7 +33,7 @@ function training(){
   E.closeUnit(s,u,U,start);
  }
  assert.equal(kinds.size,3);assert.equal(E.due(s,cards,plus(2)).length,0);
- assert.equal(E.due(s,cards,plus(3)).length,1131);
+ assert.equal(E.due(s,cards,plus(3)).length,1276);
  let id=cards[0].id,m=s.cards[id].m[0];
  assert.equal(E.grade(s,id,0,'yes',plus(2)),false);
  let d=0;
@@ -50,14 +51,14 @@ function training(){
  assert.equal(E.spell('  It’s  NICE! ','it\'s nice'),'yes');assert.equal(E.spell('recievED','received'),'typo');
  assert.equal(E.spell('bid','bad'),'no');assert.equal(E.spell('','everything'),'no');
  assert.throws(()=>check({...s,days:{foo:'broken'}}));
- console.log(base.length+' packs, '+cards.length+' cards, 1131 meanings. Modes',Object.fromEntries(kinds));
+ console.log(base.length+' packs, '+cards.length+' cards, 1276 meanings. Modes',Object.fromEntries(kinds));
  return check(s)
 }
 function navigation(){
- assert.deepEqual(base.map(u=>u.cards.length),[...Array(47).fill(20),9]);
+ assert.deepEqual(base.map(u=>u.cards.length),[...Array(47).fill(20),9,...Array(6).fill(20)]);
  assert.deepEqual(cards.map(c=>c.id).sort(),raw.flatMap(u=>u.cards.map(c=>c.id)).sort());
- assert.equal(new Set(cards.map(c=>c.id)).size,949);
- assert.equal(raw.filter((u,i)=>u.cards.length===20&&u.cards.some((c,j)=>base[i].cards[j].id!==c.id)).length,0);
+ assert.equal(new Set(cards.map(c=>c.id)).size,1069);
+ assert.equal(raw.filter((u,i)=>!u.added&&u.cards.length===20&&u.cards.some((c,j)=>base[i].cards[j].id!==c.id)).length,0);
  const permutations=xs=>xs.length?xs.flatMap(k=>permutations(xs.filter(j=>j!==k)).map(rem=>[k,...rem])):[[]];
  for(let order of permutations(E.stages)){
   const s=E.blank(),u=s.units[0]=E.begin(base[0]);
@@ -90,17 +91,90 @@ function navigation(){
  assert.equal(moved.units[30].choices[key],'answer');
  check(copy(moved));
  const past=E.blank();delete past.layout;
- for(const [i,u] of raw.entries()){const t=past.units[i]=E.begin(u);E.closeUnit(past,u,t,start);delete t.pages;delete t.passed}
+ for(const [i,u] of raw.filter(x=>!x.added).entries()){
+   const prev={cards:u.cards.map(c=>c.replaces?{...c,id:c.replaces}:c)};
+   const t=past.units[i]=E.begin(prev);E.closeUnit(past,prev,t,start);delete t.pages;delete t.passed
+ }
  past.cards['1'].a=true;const reviews=copy(past.cards);
- check(past);assert.deepEqual(past.cards,reviews);
+ check(past);
+ for(const [id,r] of Object.entries(reviews))if(!['811','912','776','793','798','805'].includes(id))assert.deepEqual(past.cards[id],r);
  assert.ok(!past.units[0].orders[2].includes('1'));assert.equal(Object.values(past.units).filter(u=>u.done).length,48);
  const next=Array.from({length:11},(_,i)=>({...cards[i],id:'xnext'+i}));
  const tail=E.blank(),t=tail.units[47]=E.begin(base[47]);E.closeUnit(tail,base[47],t,start);
  tail.extra=[{name:'new',cards:next}];const combined=E.course(raw,tail.extra);E.regroup(tail,base,combined);
- check(tail);assert.equal(combined.length,48);assert.equal(combined[47].cards.length,20);
+ check(tail);assert.equal(combined.length,54);assert.equal(combined[47].cards.length,20);
  assert.equal(tail.units[47].pos,9);assert.ok(!tail.units[47].done);
  assert.equal(tail.cards[base[47].cards[0].id].m[0].due,plus(3));
  console.log('All 120 orders, v2.0 transfer, schedule preservation and adding words to the final unit OK.')
+}
+
+function update(){
+ const all=new Map(cards.map(c=>[c.h,c]));
+ const has=h=>assert.ok(all.has(h),h);
+ for(const h of ['reassure someone','make an apology','feel relieved','show willingness','take a cautious approach',
+   'dispose of something','fix a problem','pay an invoice','inquire','refrain from doing something','do without',
+   'alternative accommodation','retrieve','take ownership','jeer','gear','intensify','take precautions','make peace with someone',
+   'cover for someone','laundry','shotgun','ingredients','composition','change the scenery','Don’t count me out.'])has(h);
+ assert.equal(all.size,cards.length);
+ for(const c of cards)assert.ok(!/^(embark|rectify a fault|settle an invoice|dispense with|exciting$|petrol car|electric car)/i.test(c.h));
+ assert.equal(all.get('intake').s.length,1);
+ assert.equal(all.get('strain').s.length,2);
+ assert.equal(all.get('breakdown').s.length,4);
+ assert.match(E.row(all.get('breakdown'),3).e[0],/sales by category/);
+ assert.match(E.row(all.get('turnover'),5).e[0],/stock turnover/);
+ assert.match(E.row(all.get('listing'),5).e[0],/charger/);
+ for(const u of base.slice(48))for(const k of [3,5]){
+   const bank=u.cards.map(c=>E.norm(E.row(c,k).e.at(-1)));
+   assert.equal(new Set(bank).size,20,u.name);
+   for(const c of u.cards){
+     const {e}=E.row(c,k),t=e.at(-1);
+     assert.ok(e[0].replace(t,'').match(/[A-Za-z]/),c.h);
+     assert.ok(!e[0].includes('[')&&!e[1].includes('['))
+   }
+ }
+ // Simulate a 2.2.1 profile with an active review, archived item, a finished
+ // unit with a retired card, and a saved correct answer on an inactive page.
+ const s=E.blank();s.layout=21;
+ const former=i=>({cards:base[i].cards.map(c=>c.replaces?{...c,id:c.replaces,s:c.s.slice(0,1)}:c)});
+ let old=former(44),u=s.units[44]=E.begin(old);
+ E.closeUnit(s,old,u,start);E.archive(s,'912');
+ const other=former(39);s.units[39]=E.begin(other);E.archive(s,'811');
+ const a=s.units[41]=E.begin(base[41]);E.jump(a,3);
+ a.choices={'860':'rectified','862':'invoice'};
+ a.bank=a.orders[3].map(k=>a.choices[k]||E.row(cards.find(c=>c.id===k),3).e.at(-1));
+ E.jump(a,4);a.draft='draft';s.last=41;
+ const d=s.units[47]=E.begin(base[47]);E.closeUnit(s,base[47],d,start);
+ const firstDue=s.cards[base[47].cards[0].id].m[0].due;
+ for(const id of ['776','793','798','805']){
+   for(let i=0;i<2;i++)Object.assign(E.meaning(s,id,i),{start,due:plus(3),count:5+i});
+ }
+ s.review={q:[{id:'776',i:1},{id:'793',i:1},{id:'805',i:0}],done:0,total:3,ok:0,again:[],draft:'int'};
+ const migrated=check(copy(s));
+ assert.equal(migrated.layout,23);assert.equal(migrated.review.q[0].i,0);
+ assert.equal(migrated.review.total,2);assert.equal(migrated.review.draft,'int');
+ assert.equal(migrated.cards['776'].m[0].count,6);
+ for(const id of ['793','798','805'])assert.equal(migrated.cards[id].m.length,1);
+ assert.equal(migrated.units[44].done,start);
+ assert.equal(migrated.cards['951'].m[0].count,0);assert.ok(!migrated.cards['951'].a);
+ assert.ok(!migrated.cards['912']&&!migrated.cards['811']);
+ assert.equal(migrated.units[39].orders[1].length,20);
+ assert.equal(migrated.units[41].draft,'draft');
+ const page=migrated.units[41].pages[3];
+ for(const id of ['860','862']){
+   const t=E.row(cards.find(c=>c.id===id),3,page.bank).e.at(-1);
+   assert.ok(page.bank.includes(t));assert.equal(page.choices[id],t)
+ }
+ assert.equal(migrated.cards[base[47].cards[0].id].m[0].due,firstDue);
+ assert.deepEqual(migrated.units[47],d);
+ assert.deepEqual(check(copy(migrated)),migrated);
+ const imported=E.blank();imported.layout=21;
+ imported.extra=[{name:'extra',cards:cards.slice(0,25).map((c,i)=>({...c,id:'xcustom'+i}))}];
+ const original=E.course(raw.filter(u=>!u.added),imported.extra);
+ imported.last=48;const inProgress=imported.units[48]=E.begin(original[48]);
+ E.jump(inProgress,4);inProgress.draft='custom draft';
+ check(imported);assert.equal(imported.last,54);assert.equal(imported.units[54].draft,'custom draft');
+ assert.ok(!imported.units[48]);assert.equal(E.course(raw,imported.extra)[48].cards[0].h,'abundant');
+ console.log('2.3 update, old choices, partial units, retired meanings, word coverage and no repeated expansion options OK.')
 }
 
 class API{
@@ -164,6 +238,10 @@ function actions(){
  const code=fs.readFileSync(__dirname+'/app.js','utf8').split('\ninit().catch')[0];
  const exercises=async()=>{
   base=baseData;S=E.blank();index();ready=true;db={save(){},flush(){}};
+  for(const [query,head] of [['stand behind someone','have someone’s back'],['stock turnover','turnover'],['product listing','listing'],['electrical appliances','household appliances']]){
+   search=query;drawDict();assert.ok($('#words').innerHTML.includes(head))
+  }
+  search='';
   // Restore a v2.1 Unit 04 session with a missing fifth answer. No native
   // picker state is consulted, including on undo and on cross-stage resume.
   const unit=units[3],source=E.begin(unit);
@@ -310,10 +388,11 @@ function actions(){
   await action('restore:'+t.id);assert.ok(!ar(t.id));
   const lines=Array.from({length:21},(_,i)=>'zexample'+i+' | пример | A [zexample'+i+']. | Пример.').join('\n');
   const extra=buildExtra(prepare(lines),list);assert.equal(extra.length,2);
-  S.extra=extra;index();assert.equal(list.length,970);
+  const beforeImport=units;S.extra=extra;index();E.regroup(S,beforeImport,units);assert.equal(list.length,1090);
+  assert.equal(units[48].cards[0].h,'abundant');assert.ok(S.units[53].done);assert.equal(units[54].cards.length,10);
   E.validate(S,base);
-  console.log('Played through all stages of 48 units, pairs, undo, review, archive and import in the controller test.')
+  console.log('Played through all stages of 54 units, pairs, undo, review, archive and import in the controller test.')
  };
  return vm.runInNewContext(code+'\n('+exercises.toString()+')()',ctx)
 }
-(async()=>{navigation();const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});
+(async()=>{navigation();update();const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});

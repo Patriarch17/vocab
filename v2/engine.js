@@ -8,7 +8,7 @@ const Vocab = (() => {
  const diff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
  const norm=s=>String(s).toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').replace(/[\s.,!?…;:]+$/,'');
  const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
- const blank=()=>({v:2,layout:21,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
+ const blank=()=>({v:2,layout:23,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
  function state(S,id){return S.cards[id]??={a:false,seen:false,m:[]}}
  function meaning(S,id,i){return state(S,id).m[i]??={level:0,miss:0,count:0,log:[]}}
  function enroll(S,c,d=today()){
@@ -140,11 +140,17 @@ const Vocab = (() => {
  // Keep each existing group of 20 intact. Move only the overflow into short groups.
  const unitName=i=>'Unit '+String(i+1).padStart(2,'0');
  function course(base,extra=[]){
+   // Keep full expansion units together ahead of any new user-created groups.
+   // Keep the old nine-card unit intact so it stays completed after an update.
+   const additions=base.filter(u=>u.added);
+   base=base.filter(u=>!u.added);
    const spill=base.flatMap(u=>u.cards.slice(20));
    const groups=base.map(u=>[...u.cards.slice(0,20),...spill.splice(0,Math.max(0,20-u.cards.length))]);
+   const boundary=groups.length+Math.ceil(spill.length/20);
    const pool=spill.concat(extra.flatMap(u=>u.cards));
    if(groups.length&&groups.at(-1).length<20)groups.at(-1).push(...pool.splice(0,20-groups.at(-1).length));
    for(let i=0;i<pool.length;i+=20)groups.push(pool.slice(i,i+20));
+   groups.splice(boundary,0,...additions.map(u=>u.cards.slice()));
    return groups.map((cards,i)=>({name:unitName(i),cards}))
  }
  // Map previous tasks by stable card id, preserving grades, drafts, archive and review deadlines.
@@ -213,7 +219,7 @@ const Vocab = (() => {
      const target=[history.get(lastId),prior,...from].find(v=>v&&from.includes(v)&&u.pages[v.stage]);
      u.stage=6;jump(u,target?.stage||stages.find(k=>u.pages[k]),false)
    }
-   s.units=units;if(last!==undefined)s.last=last;s.layout=21;
+   s.units=units;if(last!==undefined)s.last=last;s.layout=23;
    return s
  }
  function spell(answer,expected){
@@ -229,7 +235,7 @@ const Vocab = (() => {
    // A saved bank must keep the prompt matching its original options.
    const previous=c.previousContext?.[stage===3?0:1];
    if(previous&&bank?.includes(previous.at(-1)))return {i:0,e:previous};
-   let i=stage===5&&c.s.length>1?1:0;
+   let i=c.contexts?.[stage===3?0:1]??(stage===5&&c.s.length>1?1:0);
    let a=c.s[i][1],j=c.s.length>1?1:a.length>=4?(stage===3?2:3):stage===3?1:2;
    return {i,e:a[j%a.length]}
  }
@@ -242,7 +248,7 @@ const Vocab = (() => {
          return {kind:'double',lines:[[a,x],[b,y]],target:x}
      }
    }
-   let e=arr[(initial?(arr.length>4?4:0):n+2)%arr.length],target=e.at(-1);
+   let e=arr[(initial?(arr.length>4?4:multi&&Number(c.id)>=950?2:0):n+2)%arr.length],target=e.at(-1);
    if(c.h.includes(' ')&&(initial||n%2===0||target.length>34||norm(target)===norm(e[0])))return {kind:'piece',lines:[[e,e[2]]],target:e[2]};
    return {kind:'write',lines:[[e,target]],target}
  }
@@ -253,6 +259,114 @@ const Vocab = (() => {
      keep.push(c.id);seen.add(norm(c.h));if(keep.length>=n)break
    }
    return keep
+ }
+ // The first two editions share the same review keys. Resolve saved answers
+ // before rebuilding a changed bank, including pages left open in another tab.
+ const oldGaps={
+ "18": ["warehouse", "warehouse"],
+ "42": ["assembly of components", "assembly of components"],
+ "43": ["bargain", "bargain"],
+ "78": ["sacks", "sack"],
+ "98": ["scope of work", "scope of work"],
+ "104": ["assumption", "assumption"],
+ "150": ["intensified efforts", "intensified their efforts"],
+ "198": ["took the extra precaution", "took the extra precaution"],
+ "220": ["upbringing", "upbringing"],
+ "251": ["investigation", "investigation"],
+ "255": ["made peace", "make peace"],
+ "275": ["retrieve", "retrieve"],
+ "297": ["shake", "shake"],
+ "366": ["change of scenery", "change of scenery"],
+ "411": ["depleted", "depleted"],
+ "485": ["takes into account", "take mitigating circumstances into account"],
+ "522": ["retrieve", "Retrieve"],
+ "558": ["household chores", "household chores"],
+ "581": ["legislation", "legislation"],
+ "659": ["offered real reassurance", "offered reassurance"],
+ "688": ["easier", "That's easier said than done"],
+ "696": ["felt a sense of relief", "felt a sense of relief"],
+ "708": ["assumed responsibility", "assumed responsibility"],
+ "748": ["breakdown", "breakdown"],
+ "761": ["reassured", "reassured"],
+ "770": ["gear", "gear"],
+ "776": ["intake", "intake"],
+ "786": ["listing", "listing"],
+ "791": ["placement", "placement"],
+ "793": ["set-up", "set-up"],
+ "798": ["strain", "strain"],
+ "803": ["turnover", "turnover"],
+ "805": ["bounce", "bounced"],
+ "810": ["dull", "dull"],
+ "813": ["enquired", "enquire"],
+ "860": ["rectified", "rectify"],
+ "862": ["invoice", "invoice"],
+ "910": ["dispenses with physical", "dispensed with menus"]
+};
+ const oldSense={'776':[null,0],'793':[0,null],'798':[0,null],'805':[0,null]};
+ function update23(s,base,ids,catalog){
+   const original=base.filter(u=>!u.added);
+   if(s.layout===21&&s.extra.length){
+     const boundary=course(original).length,shift=base.length-original.length;
+     const to=n=>+n>=boundary?+n+shift:n;
+     s.units=Object.fromEntries(Object.entries(s.units).map(([n,u])=>[to(n),u]));
+     if(s.last!=null)s.last=to(s.last)
+   }
+   const source=s.layout==null?original.concat(s.extra):catalog;
+   const replacements=[...ids.values()].filter(c=>c.replaces&&/^\d+$/.test(c.id));
+   const removed=new Set(replacements.map(c=>c.replaces));
+   const sense=(id,i)=>oldSense[id]?oldSense[id][i]:i;
+   for(const id of removed)delete s.cards[id];
+   for(const [id,indices] of Object.entries(oldSense)){
+     const r=s.cards[id];if(!r)continue;
+     const old=r.m;
+     r.m=old.filter((m,i)=>indices[i]!=null);
+     if(old.some(m=>m?.due)&&!r.m.some(m=>m?.due)&&!r.a)enroll(s,ids.get(id))
+   }
+   const R=s.review;
+   if(R){
+     const first=R.q[0];
+     R.q=R.q.filter(t=>!removed.has(t.id)&&sense(t.id,t.i)!=null);
+     for(const t of R.q)t.i=sense(t.id,t.i);
+     R.again=R.again.filter(id=>!removed.has(id));
+     R.total=R.done+R.q.filter(t=>!t.extra).length;
+     if(!R.q.length)s.review=null;
+     else if(first!==R.q[0])Object.assign(R,{feedback:null,hint:false,draft:''});
+     else if(R.feedback)R.feedback.i=first.i
+   }
+   for(const [index,u] of Object.entries(s.units)){
+     initStages(u);
+     for(const [id,stats] of Object.entries(u.stats)){
+       if(removed.has(id))delete u.stats[id];
+       else if(oldSense[id])u.stats[id]=Object.fromEntries(Object.entries(stats).filter(([i])=>sense(id,i)!=null).map(([i,n])=>[sense(id,i),n]))
+     }
+     for(const k of stages){
+       const p=u.stage===k?u:u.pages[k];if(!p)continue;
+       if(p.options?.some(id=>removed.has(id)))p.options=null;
+       if(k!==3&&k!==5)continue;
+       const words=new Map();
+       for(const id of u.orders[k]){
+         const old=oldGaps[id]?.[k===3?0:1];
+         if(!old)continue;
+         const value=row(ids.get(id),k).e.at(-1);
+         if(old!==value)words.set(old,value)
+       }
+       if(words.size){
+         for(const [id,v] of Object.entries(p.choices))if(words.has(v))p.choices[id]=words.get(v);
+         if(p.bank)p.bank=[...new Set(p.bank.map(v=>words.get(v)??v))]
+       }
+       if(p.bank?.some(v=>/^embark/i.test(v)))p.bank=null;
+     }
+     for(const c of replacements){
+       if(!source[index]?.cards.some(x=>x.id===c.id))continue;
+       // Retire both old prompts, even if the user had archived them.
+       // No grade or archival state is transferred to an unrelated word.
+       amendPages(u,c.replaces);
+       amendPages(u,c.id,true);
+       if(u.done)enroll(s,c)
+     }
+   }
+   if(s.layout==null)regroup(s,source,catalog);
+   s.layout=23;
  }
  const validId=x=>typeof x==='string'&&/^(?:\d+|x[a-z0-9_]+)$/.test(x);
  function validate(S,base){
@@ -272,13 +386,13 @@ const Vocab = (() => {
      c.s.forEach(([r,es])=>{if(typeof r!=='string'||!r||!Array.isArray(es)||!es.length||es.some(e=>!Array.isArray(e)||e.length<3||e.length>4||!e.every(v=>typeof v==='string')||!e[2]||!e[0].includes(e[2])||!e[0].includes(e.at(-1))))throw Error('Проверь примеры')})
     }
    }
+   const catalog=course(base,S.extra);
+   if(S.layout==null||S.layout===21)update23(S,base,ids,catalog);
+   if(S.layout!==23)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
    for(let [k,r] of Object.entries(S.cards)){
     if(!ids.has(k)||!Array.isArray(r.m))throw Error('Нет исходного слова');
     r.m.forEach((m,i)=>{if(m&&(!ids.get(k).s[i]||!mOK(m)))throw Error('Повреждена история')})
    }
-   const catalog=course(base,S.extra);
-   if(S.layout==null)regroup(S,base.concat(S.extra),catalog);
-   if(S.layout!==21)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
    for(let [k,u] of Object.entries(S.units)){
     const unit=catalog[k];
     if(!/^\d+$/.test(k)||!unit||!Number.isInteger(u.stage)||u.stage<1||u.stage>6||!count(u.pos)||!Array.isArray(u.orders)||u.orders.length!==6||!u.orders.every(a=>Array.isArray(a)&&a.every(id=>unit.cards.some(c=>c.id===id)))||!rec(u.choices)||!rec(u.stats)||!Object.keys(u.stats).every(id=>ids.has(id)))throw Error('Повреждён этап');

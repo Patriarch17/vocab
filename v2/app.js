@@ -176,7 +176,7 @@ function showCard(c,full=false){
    return '<div class="sense"><h3>'+(c.s.length>1?(i+1)+'. ':'')+H(g)+'</h3>'+
    (full&&m?'<p class="sub">'+(m.due&&!ar(c.id)?'Проверка · '+fmt(m.due)+' · ':'')+'Проверено '+m.count+' раз · ошибок '+m.miss+'</p>':'')+
    ex.slice(0,full?ex.length:c.s.length>1?1:2).map(e=>'<div class="ex"><div class="spread"><span lang="en">'+fragment(e,e.at(-1))+'</span>'+speech(e[0])+'</div><p class="sub">'+H(e[1])+'</p></div>').join('')+'</div>'
- }).join('')
+ }).join('')+(c.note?'<p class="sub space">'+H(c.note)+'</p>':'')
 }
 function detail(id){
  let c=card(id);
@@ -447,7 +447,7 @@ function dictionary(){
  return '<div class="spread"><h1>Словарь</h1>'+btn('add','Добавить','link')+'</div><input id="lookup" type="search" class="space" placeholder="Слово или перевод" value="'+H(search)+'"><div class="filters">'+Object.entries({all:'Все',work:'В работе',rev:'Повторение',new:'Новые',archive:'Архив'}).map(([k,t])=>btn('filter:'+k,t,'chip '+(filter===k?'on':''))).join('')+'</div>'+(filter==='archive'?btn('testarchive','Проверить себя · до 10 слов','secondary'):'')+'<div id="words"></div>'
 }
 function drawDict(){
- let rows=list.filter(c=>(filter==='all'?!ar(c.id):status(c)===filter)&&E.norm(c.h+' '+c.s.map(s=>s[0]).join(' ')).includes(E.norm(search)));
+ let rows=list.filter(c=>(filter==='all'?!ar(c.id):status(c)===filter)&&E.norm(c.h+' '+(c.aliases||[]).join(' ')+' '+c.s.map(s=>s[0]).join(' ')).includes(E.norm(search)));
  $('#words').innerHTML='<p class="sub">Найдено · '+rows.length+'</p>'+rows.slice(0,dictPage).map(wordRow).join('')+(rows.length>dictPage?btn('more','Показать ещё','secondary'):'')
 }
 function progress(){
@@ -474,8 +474,8 @@ function settings(){
  '<section class="panel"><h2>Резервная копия</h2><p class="sub">Файл включает график, архив, добавленные слова и незаконченные упражнения. Храни его у себя.</p>'+
  btn('export','Скачать прогресс')+btn('clipboard','Скопировать прогресс','link center')+
  (!db.frozen?btn('import','Открыть файл прогресса','secondary')+btn('paste','Вставить копию','secondary')+btn('backup','Предыдущая копия','link center')+(old?btn('old','Перенести старый профиль','link center'):''):'')+'</section>'+
- (!db.frozen?'<section class="panel"><h2>Уже проходил уроки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых уроков. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные уроки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Новые слова дополнят последний урок до 20. За ним появится следующий.</p>'+btn('add','Добавить слова','secondary')+'</section>':'')+
- '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.2.1 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
+ (!db.frozen?'<section class="panel"><h2>Уже проходил уроки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых уроков. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные уроки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Личные слова дополнят неполный урок до 20. Затем появятся новые уроки в конце списка.</p>'+btn('add','Добавить слова','secondary')+'</section>':'')+
+ '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.3 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
 }
 let pending=null, fileMode='',newPacks=[],prior=[];
 function recognize(){
@@ -545,8 +545,9 @@ function approvePacks(packs){
 }
 function migrate(j){
  if(!j.items||!j.meta||!j.days)throw Error('Нужен файл прогресса Vocab Trainer');
- let s=E.blank();delete s.layout;if(j.addon?.units?.length)s.extra=buildExtra(convertCards(j.addon),base.flatMap(u=>u.cards));
- for(let [i,u] of base.concat(s.extra).entries()){
+ let s=E.blank();if(j.addon?.units?.length)s.extra=buildExtra(convertCards(j.addon),base.flatMap(u=>u.cards));
+ const legacy=base.filter(u=>!u.added).concat(s.extra);
+ for(let [i,u] of legacy.entries()){
   let oldUnit=j.meta.activeUnits?.find(a=>a.unit===i+1);
   for(let c of u.cards){
    let r=j.items[c.key];if(!r||r.st==='inbox')continue;
@@ -573,7 +574,7 @@ function migrate(j){
    if(U.stage===1&&p?.unitFlow===i+1&&t?.kind==='introCard')U.pos=Math.max(0,live.findIndex(c=>c.key===t.k))
   }
  }
- s.oldDays=j.days;return s
+ s.oldDays=j.days;return E.regroup(s,legacy,E.course(base,s.extra))
 }
 function checkImport(j){
  let v1=j?.v!==2;
@@ -685,7 +686,7 @@ async function action(a,b){
  case 'readpaste':checkImport(JSON.parse($('#source').value));break;
  case 'old':checkImport(old);break;
  case 'confirmadd':{
-  const before=units;S.extra.push(...newPacks);index();E.regroup(S,before,units);newPacks=[];save();catalog='all';go('today');toast('Слова добавлены в конец списка');break
+  const before=units;S.extra.push(...newPacks);index();E.regroup(S,before,units);newPacks=[];save();catalog='all';go('today');toast('Личные слова добавлены');break
  };
  case 'restoreFile':{
   try{localStorage.setItem(db.key+'.bak',JSON.stringify({state:S,base:db.base}));db.backTime=new Date().toDateString()}catch{throw Error('Не удалось сохранить текущую копию. Освободи место.')}
@@ -712,7 +713,7 @@ async function init(){
  try{
   if(tg?.initData){tg.ready();tg.expand();tg.BackButton?.onClick(exitLesson);if(tg.isVersionAtLeast('6.1'))tg.setHeaderColor('#0c1120')}
  }catch{}
- let res=await fetch('vocab.json?v=22');if(!res.ok)throw Error('Словарь недоступен');
+ let res=await fetch('vocab.json?v=230');if(!res.ok)throw Error('Словарь недоступен');
  base=await res.json();
  db=new VTStore.Store(tg,x=>E.validate(x,base),syncUI);
  S=await db.load();index();
