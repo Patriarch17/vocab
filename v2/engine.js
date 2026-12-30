@@ -8,7 +8,7 @@ const Vocab = (() => {
  const diff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
  const norm=s=>String(s).toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').replace(/[\s.,!?…;:]+$/,'');
  const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
- const blank=()=>({v:2,layout:23,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
+ const blank=()=>({v:2,layout:24,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
  function state(S,id){return S.cards[id]??={a:false,seen:false,m:[]}}
  function meaning(S,id,i){return state(S,id).m[i]??={level:0,miss:0,count:0,log:[]}}
  function enroll(S,c,d=today()){
@@ -59,7 +59,7 @@ const Vocab = (() => {
    m.due=plus(d,delay);return true;
  }
  const stages=[1,2,3,4,5];
- const fresh=()=>({pos:0,choices:{},feedback:null,hint:false,draft:'',pairs:null,options:null,bank:null,scrollId:null,scrollY:null,anchor:null});
+ const fresh=()=>({pos:0,choices:{},feedback:null,hint:false,draft:'',draft2:'',pairs:null,options:null,bank:null,scrollId:null,scrollY:null,anchor:null});
  function snapshot(p){
    let out=fresh();for(let k of Object.keys(out))out[k]=p[k]??out[k];return out
  }
@@ -104,7 +104,7 @@ const Vocab = (() => {
      if([3,5].includes(k)){p.feedback=null;delete p.choices[id]}
      if(adding)continue;
      const j=u.orders[k].indexOf(id);
-     if(j===p.pos&&![3,5].includes(k)){p.feedback=null;p.hint=false;p.draft='';p.options=null}
+     if(j===p.pos&&![3,5].includes(k)){p.feedback=null;p.hint=false;p.draft='';p.draft2='';p.options=null}
      if(j<p.pos&&j>=0)p.pos--;
      if(p.pairs){
        for(let name of ['left','right','solved'])p.pairs[name]=p.pairs[name].filter(x=>x!==id);
@@ -140,7 +140,7 @@ const Vocab = (() => {
  // Keep each existing group of 20 intact. Move only the overflow into short groups.
  const unitName=i=>'Unit '+String(i+1).padStart(2,'0');
  function course(base,extra=[]){
-   // Keep full expansion units together ahead of any new user-created groups.
+   // Keep expansion units together ahead of any new user-created groups.
    // Keep the old nine-card unit intact so it stays completed after an update.
    const additions=base.filter(u=>u.added);
    base=base.filter(u=>!u.added);
@@ -219,7 +219,7 @@ const Vocab = (() => {
      const target=[history.get(lastId),prior,...from].find(v=>v&&from.includes(v)&&u.pages[v.stage]);
      u.stage=6;jump(u,target?.stage||stages.find(k=>u.pages[k]),false)
    }
-   s.units=units;if(last!==undefined)s.last=last;s.layout=23;
+   s.units=units;if(last!==undefined)s.last=last;s.layout=24;
    return s
  }
  function spell(answer,expected){
@@ -239,8 +239,18 @@ const Vocab = (() => {
    let a=c.s[i][1],j=c.s.length>1?1:a.length>=4?(stage===3?2:3):stage===3?1:2;
    return {i,e:a[j%a.length]}
  }
- function question(c,i=0,n=0,initial=false){
+ function question(c,i=0,n=0,initial=false,previous=false){
    let arr=c.s[i][1],multi=c.s.length>1;
+   // The three original examples of the two revised cards follow the new ones.
+   // Finish a review that was already on screen with its original prompt.
+   if(previous&&!initial&&['518','795'].includes(c.id)){
+     return question({h:c.key,s:[[c.s[0][0],arr.slice(-3)]]},0,n)
+   }
+   if(initial&&multi&&c.contrast){
+     // Two different verbs on one card. Keep both responses independent.
+     const lines=c.s.slice(0,2).map(([,es])=>[es[2],es[2][2]]);
+     return {kind:'contrast',lines,target:lines[0][1]}
+   }
    if(initial&&multi){
      for(let a of [...arr.slice(2),...arr.slice(0,2)])for(let b of [...c.s[1][1].slice(2),...c.s[1][1].slice(0,2)]){
        let x=a.at(-1),y=b.at(-1);
@@ -255,7 +265,7 @@ const Vocab = (() => {
  function pickOptions(S,all,deck,id,n){
    let keep=[],seen=new Set([norm(all.get(id).h)]);
    for(let c of [...mix(deck.cards),...mix(all.values())]){
-     if(S.cards[c.id]?.a||seen.has(norm(c.h)))continue;
+     if(S.cards[c.id]?.a||seen.has(norm(c.h))||norm(c.s[0][0])===norm(all.get(id).s[0][0]))continue;
      keep.push(c.id);seen.add(norm(c.h));if(keep.length>=n)break
    }
    return keep
@@ -303,14 +313,20 @@ const Vocab = (() => {
  "910": ["dispenses with physical", "dispensed with menus"]
 };
  const oldSense={'776':[null,0],'793':[0,null],'798':[0,null],'805':[0,null]};
- function update23(s,base,ids,catalog){
-   const original=base.filter(u=>!u.added);
-   if(s.layout===21&&s.extra.length){
-     const boundary=course(original).length,shift=base.length-original.length;
+ // Imported units are always after the built-in units. The original short
+ // lesson and the personal cards already in it keep the same positions.
+ function shiftImports(s,base,version){
+   if(s.extra.length){
+     const previous=base.filter(u=>!u.added||u.added<=version);
+     const boundary=course(previous).length,shift=base.length-previous.length;
      const to=n=>+n>=boundary?+n+shift:n;
      s.units=Object.fromEntries(Object.entries(s.units).map(([n,u])=>[to(n),u]));
      if(s.last!=null)s.last=to(s.last)
    }
+ }
+ function update23(s,base,ids,catalog){
+   const original=base.filter(u=>!u.added);
+   if(s.layout===21)shiftImports(s,base,21);
    const source=s.layout==null?original.concat(s.extra):catalog;
    const replacements=[...ids.values()].filter(c=>c.replaces&&/^\d+$/.test(c.id));
    const removed=new Set(replacements.map(c=>c.replaces));
@@ -366,7 +382,7 @@ const Vocab = (() => {
      }
    }
    if(s.layout==null)regroup(s,source,catalog);
-   s.layout=23;
+   s.layout=24;
  }
  const validId=x=>typeof x==='string'&&/^(?:\d+|x[a-z0-9_]+)$/.test(x);
  function validate(S,base){
@@ -387,8 +403,11 @@ const Vocab = (() => {
     }
    }
    const catalog=course(base,S.extra);
+   const first=S.review?.q?.[0];
+   if(S.layout!==24&&['518','795'].includes(first?.id))first.prompt23=true;
    if(S.layout==null||S.layout===21)update23(S,base,ids,catalog);
-   if(S.layout!==23)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
+   else if(S.layout===23){shiftImports(S,base,23);S.layout=24}
+   if(S.layout!==24)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
    for(let [k,r] of Object.entries(S.cards)){
     if(!ids.has(k)||!Array.isArray(r.m))throw Error('Нет исходного слова');
     r.m.forEach((m,i)=>{if(m&&(!ids.get(k).s[i]||!mOK(m)))throw Error('Повреждена история')})

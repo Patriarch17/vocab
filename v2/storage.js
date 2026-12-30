@@ -100,7 +100,7 @@ const VTStore=(()=>{
        let m=await this.cloud.head();
        if(this.dirty&&has&&(m?.rev||'')!==this.base){
          // The app may have closed after committing the header, before the response arrived.
-         if(m&&JSON.stringify(await this.cloud.read(m))===JSON.stringify(this.state)){
+         if(m&&JSON.stringify(this.check(await this.cloud.read(m)))===JSON.stringify(this.state)){
            this.base=m.rev;this.dirty=false;this.at=m.time;this.persist()
          }else this.conflict(true)
        }

@@ -166,6 +166,7 @@ function home(){
  }).join('');
  return html+(rows||'<p class="small">Пока здесь пусто</p>')+'</div>'+btn('add','Добавить слова','secondary')
 }
+const primary=c=>c.s[0][0];
 const gloss=c=>c.s.map(([g])=>g).join(' · ');
 function fragment(e,word,hide=false,choice=''){
  let idx=e[0].indexOf(word);return H(e[0].slice(0,idx))+(hide?'<span class="gap'+(choice?' chosen':'')+'">'+H(choice||'…')+'</span>':'<mark>'+H(word)+'</mark>')+H(e[0].slice(idx+word.length))
@@ -214,7 +215,7 @@ function advance(){
  }
  if(U.stage===3||U.stage===5)nextStage();
  else{
-   U.pos++;Object.assign(U,{feedback:null,options:null,hint:false,draft:''});normalizeUnit(idx)
+   U.pos++;Object.assign(U,{feedback:null,options:null,hint:false,draft:'',draft2:''});normalizeUnit(idx)
  }
  save();go('lesson')
 }
@@ -232,7 +233,7 @@ function lesson(){
  let h=head+'<section class="panel">'+cap((U.pairs?'Соедини пары':titles[U.stage])+' · '+at+' из '+a.length)+bar(at,a.length);
  if(U.pairs){
   let p=U.pairs;
-  let pair=(id,k)=>btn(k+':'+id,H(k==='left'?card(id).h:gloss(card(id))),'opt '+(p.solved.includes(id)?'good':k==='left'&&p.sel===id?'sel':''),p.solved.includes(id)?'disabled':'');
+  let pair=(id,k)=>btn(k+':'+id,H(k==='left'?card(id).h:primary(card(id))),'opt '+(p.solved.includes(id)?'good':k==='left'&&p.sel===id?'sel':''),p.solved.includes(id)?'disabled':'');
   h+='<p class="sub">Нажми на слово слева, затем на перевод.</p><div class="pair space">'+p.left.map((k,i)=>pair(k,'left')+pair(p.right[i],'right')).join('')+'</div>';
   if(p.solved.length===p.left.length)h+=btn('paired','Дальше')
  }else if(U.stage===1){
@@ -240,7 +241,7 @@ function lesson(){
  }else if(U.stage===2){
    if(!U.options||U.options.some(ar)){U.options=E.mix([id,...E.pickOptions(S,map,u,id,3)]);save()}
    let f=U.feedback;
-   h+='<p class="sub">Выбери английский эквивалент</p><h2 class="space">'+H(gloss(c))+'</h2>'+U.options.map(k=>btn('pick:'+k,H(card(k).h),'opt '+(f?k===id?'good':f.chosen===k?'wrong':'':''),f?'disabled':'')).join('');
+   h+='<p class="sub">Выбери английский эквивалент</p><h2 class="space">'+H(primary(c))+'</h2>'+U.options.map(k=>btn('pick:'+k,H(card(k).h),'opt '+(f?k===id?'good':f.chosen===k?'wrong':'':''),f?'disabled':'')).join('');
    if(f)h+=feedback(f,c,'next')
  }else h+=typed(U,c,E.question(c,0,0,true),0,'next');
  return h+'</section>'
@@ -335,20 +336,29 @@ function bank(U,u){
  return h
 }
 
+function answerField(id,value,label){
+ return '<input id="'+id+'" class="space" aria-label="'+label+'" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="180" placeholder="Введи ответ…" value="'+H(value||'')+'">'
+}
 function typed(obj,c,q,i,next){
- let title={write:'Впиши слово или фразу',piece:'Восстанови часть выражения',double:'Один ответ для двух пропусков'}[q.kind],f=obj.feedback;
+ let title={write:'Впиши слово или фразу',piece:'Восстанови часть выражения',double:'Один ответ для двух пропусков',contrast:'Два разных глагола'}[q.kind],f=obj.feedback;
+ const contrast=q.kind==='contrast';
  let lines=q.lines.map(([e,a],n)=>{
    const sentence='<p class="sentence" lang="en">'+fragment(e,a,!f)+'</p>';
-   if(!f)return sentence;
+   if(!f){
+    if(!contrast)return sentence;
+    const clue=obj.hint?' · '+H(a[0])+'… ('+a.length+')':'';
+    return sentence+'<p class="sub">'+H(c.s[n][0])+clue+'</p>'+answerField(n?'answer2':'answer',n?obj.draft2:obj.draft,'Ответ '+(n+1))
+   }
    const label='Прослушать предложение'+(q.lines.length>1?' '+(n+1):'');
-   return '<div class="recallExample"><div class="spread">'+sentence+speech(e[0],label)+'</div>'+
+   const result=contrast?'<p class="'+(f.parts[n]==='yes'?'ok':'warn')+'">'+H({yes:'Верно',hint:'С подсказкой',typo:'Опечатка',no:'Пока не получилось'}[f.parts[n]])+'</p>':'';
+   return '<div class="recallExample">'+result+'<div class="spread">'+sentence+speech(e[0],label)+'</div>'+
      '<p class="sub">'+H(e[1])+'</p></div>'
  }).join('');
  let out='<h2>'+title+'</h2>'+lines;
  if(f)return out+feedback(f,c,next);
- if(q.kind!=='double')out+='<p class="sub">'+H(view==='lesson'?gloss(c):c.s[i][0])+'</p>';
- if(obj.hint)out+='<p class="space warn">Начало · '+H(q.target[0])+'… · букв '+q.target.replace(/[^a-z]/gi,'').length+'</p>';
- return out+'<form id="write"><input id="answer" class="space" aria-label="Ответ на английском" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="180" placeholder="Введи ответ…" value="'+H(obj.draft||'')+'"><button class="primary" type="submit">Проверить</button></form><div class="spread">'+btn('hint','Подсказка','link',obj.hint?'disabled':'')+btn('giveup','Не помню','link')+'</div>'
+ if(!contrast&&q.kind!=='double')out+='<p class="sub">'+H(view==='lesson'?gloss(c):c.s[i][0])+'</p>';
+ if(!contrast&&obj.hint)out+='<p class="space warn">Начало · '+H(q.target[0])+'… · букв '+q.target.replace(/[^a-z]/gi,'').length+'</p>';
+ return '<form id="write">'+out+(contrast?'':answerField('answer',obj.draft,'Ответ на английском'))+'<button class="primary" type="submit">Проверить</button></form><div class="spread">'+btn('hint','Подсказка','link',obj.hint?'disabled':'')+btn('giveup','Не помню','link')+'</div>'
 }
 function feedback(f,c,next){
  let desc={yes:'Верно',no:'Пока не получилось',typo:'Похоже на опечатку · проверим ещё раз',hint:'С подсказкой · закрепим позже'};
@@ -386,7 +396,7 @@ function quizInfo(){
  let R=quizObj(),learn=view==='lesson',t=learn?{id:R.orders[4][R.pos],i:0}:R.q[0],c=card(t.id);
  let m=S.cards[t.id]?.m[t.i];
  let n=t.seed??m?.count??0;
- return {R,t,c,q:E.question(c,t.i,n,learn),m}
+ return {R,t,c,q:E.question(c,t.i,n,learn,t.prompt23),m}
 }
 function reviewView(){
  let {R,t,c,q}=quizInfo(),live=view==='review';
@@ -396,10 +406,17 @@ function reviewView(){
 }
 function answer(pass=false){
  let {R,t,c,q,m}=quizInfo();if(R.feedback)return;
- let text=pass?'':$('#answer').value.trim();
- if(!pass&&!text){toast('Введи ответ или нажми «Не помню»');return}
- let result=E.spell(text,q.target);if(result==='yes'&&R.hint)result='hint';
- let f={result,text,i:t.i,target:q.target};R.feedback=f;
+ const contrast=q.kind==='contrast',targets=contrast?q.lines.map(line=>line[1]):[q.target];
+ const inputs=targets.map((_,n)=>pass?'':$(n?'#answer2':'#answer').value.trim());
+ if(!pass&&inputs.some(x=>!x)){toast(contrast?'Заполни оба пропуска или нажми «Не помню»':'Введи ответ или нажми «Не помню»');return}
+ const parts=targets.map((x,n)=>{
+   const result=E.spell(inputs[n],x);
+   return result==='yes'&&R.hint?'hint':result
+ });
+ const result=['no','typo','hint','yes'].find(k=>parts.includes(k));
+ let f={result,text:pass?'':inputs.join(' / '),i:t.i,target:targets.join(' / ')};
+ if(contrast)f.parts=parts;
+ R.feedback=f;
  if(view==='review'&&!t.extra){
    t.seed=m.count;
    let d=day();f.undo={m:structuredClone(m),day:d,stats:structuredClone(S.days[d]||null)};
@@ -475,7 +492,7 @@ function settings(){
  btn('export','Скачать прогресс')+btn('clipboard','Скопировать прогресс','link center')+
  (!db.frozen?btn('import','Открыть файл прогресса','secondary')+btn('paste','Вставить копию','secondary')+btn('backup','Предыдущая копия','link center')+(old?btn('old','Перенести старый профиль','link center'):''):'')+'</section>'+
  (!db.frozen?'<section class="panel"><h2>Уже проходил уроки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых уроков. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные уроки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Личные слова дополнят неполный урок до 20. Затем появятся новые уроки в конце списка.</p>'+btn('add','Добавить слова','secondary')+'</section>':'')+
- '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.3 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
+ '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.4 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
 }
 let pending=null, fileMode='',newPacks=[],prior=[];
 function recognize(){
@@ -607,7 +624,11 @@ function doNext(){
  if([3,5].includes(U.stage))for(let k of U.orders[U.stage]){
   let {i,e}=E.row(card(k),U.stage,U.bank);learnMark(U,k,i,U.choices[k]===e.at(-1)?'yes':'no')
  }
- else if(U.feedback)learnMark(U,id,0,U.feedback.result);
+ else if(U.feedback){
+  const shared=U.stage===4&&E.question(card(id),0,0,true).kind==='double';
+  const results=U.feedback.parts||Array(shared?2:1).fill(U.feedback.result);
+  results.forEach((result,i)=>learnMark(U,id,i,result))
+ }
  advance()
 }
 async function action(a,b){
@@ -702,7 +723,7 @@ async function action(a,b){
 document.addEventListener('click',e=>{let b=e.target.closest('[data-a]');if(b&&!b.disabled&&b.isConnected)action(b.dataset.a,b).catch(errorUI)});
 document.addEventListener('input',e=>{
  if(e.target.id==='lookup'){search=e.target.value;dictPage=100;drawDict()}
- if(e.target.id==='answer'){quizObj().draft=e.target.value;if(view!=='drill')save(true)}
+ if(e.target.id==='answer'||e.target.id==='answer2'){quizObj()[e.target.id==='answer'?'draft':'draft2']=e.target.value;if(view!=='drill')save(true)}
 });
 document.addEventListener('submit',e=>{if(e.target.id==='write'){e.preventDefault();answer()}});
 window.addEventListener('online',()=>db?.flush());
@@ -713,7 +734,7 @@ async function init(){
  try{
   if(tg?.initData){tg.ready();tg.expand();tg.BackButton?.onClick(exitLesson);if(tg.isVersionAtLeast('6.1'))tg.setHeaderColor('#0c1120')}
  }catch{}
- let res=await fetch('vocab.json?v=230');if(!res.ok)throw Error('Словарь недоступен');
+ let res=await fetch('vocab.json?v=240');if(!res.ok)throw Error('Словарь недоступен');
  base=await res.json();
  db=new VTStore.Store(tg,x=>E.validate(x,base),syncUI);
  S=await db.load();index();

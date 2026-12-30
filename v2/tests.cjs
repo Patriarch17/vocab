@@ -7,9 +7,9 @@ const raw=require('./vocab.json'),base=E.course(raw),cards=base.flatMap(u=>u.car
 const start='2026-12-28',plus=n=>E.plus(start,n),copy=structuredClone;
 function training(){
  const s=check(E.blank()),kinds=new Map();
- assert.equal(cards.length,1069);
+ assert.equal(cards.length,1200);
  const examples=cards.flatMap(c=>c.s.flatMap(([g,es])=>es));
- assert.equal(examples.length,4663);
+ assert.equal(examples.length,5355);
  assert.equal(new Set(examples.map(e=>e[0])).size,examples.length);
  for(let [en,ru] of examples){assert.match(en,/[A-Za-z]/);assert.match(ru,/[А-Яа-яЁё]/)}
  for(let [i,u] of base.entries()){
@@ -26,14 +26,16 @@ function training(){
     const questions=entry[1].map((_,n)=>E.question(c,j,n));
     for(const t of [q,...questions]){
      assert.ok(t.target&&t.target.length<=180,c.h);
-     for(const [e,x] of t.lines){assert.ok(e[0].includes(x));assert.equal(E.spell(x,t.target),'yes')}
+     for(const [e,x] of t.lines){
+       assert.ok(e[0].includes(x));assert.equal(E.spell(x,t.kind==='contrast'?e[2]:t.target),'yes')
+     }
     }
    }
   }
   E.closeUnit(s,u,U,start);
  }
- assert.equal(kinds.size,3);assert.equal(E.due(s,cards,plus(2)).length,0);
- assert.equal(E.due(s,cards,plus(3)).length,1276);
+ assert.equal(kinds.size,4);assert.equal(E.due(s,cards,plus(2)).length,0);
+ assert.equal(E.due(s,cards,plus(3)).length,1434);
  let id=cards[0].id,m=s.cards[id].m[0];
  assert.equal(E.grade(s,id,0,'yes',plus(2)),false);
  let d=0;
@@ -51,13 +53,13 @@ function training(){
  assert.equal(E.spell('  It’s  NICE! ','it\'s nice'),'yes');assert.equal(E.spell('recievED','received'),'typo');
  assert.equal(E.spell('bid','bad'),'no');assert.equal(E.spell('','everything'),'no');
  assert.throws(()=>check({...s,days:{foo:'broken'}}));
- console.log(base.length+' packs, '+cards.length+' cards, 1276 meanings. Modes',Object.fromEntries(kinds));
+ console.log(base.length+' packs, '+cards.length+' cards, 1434 meanings. Modes',Object.fromEntries(kinds));
  return check(s)
 }
 function navigation(){
- assert.deepEqual(base.map(u=>u.cards.length),[...Array(47).fill(20),9,...Array(6).fill(20)]);
+ assert.deepEqual(base.map(u=>u.cards.length),[...Array(47).fill(20),9,...Array(12).fill(20),11]);
  assert.deepEqual(cards.map(c=>c.id).sort(),raw.flatMap(u=>u.cards.map(c=>c.id)).sort());
- assert.equal(new Set(cards.map(c=>c.id)).size,1069);
+ assert.equal(new Set(cards.map(c=>c.id)).size,1200);
  assert.equal(raw.filter((u,i)=>!u.added&&u.cards.length===20&&u.cards.some((c,j)=>base[i].cards[j].id!==c.id)).length,0);
  const permutations=xs=>xs.length?xs.flatMap(k=>permutations(xs.filter(j=>j!==k)).map(rem=>[k,...rem])):[[]];
  for(let order of permutations(E.stages)){
@@ -102,7 +104,7 @@ function navigation(){
  const next=Array.from({length:11},(_,i)=>({...cards[i],id:'xnext'+i}));
  const tail=E.blank(),t=tail.units[47]=E.begin(base[47]);E.closeUnit(tail,base[47],t,start);
  tail.extra=[{name:'new',cards:next}];const combined=E.course(raw,tail.extra);E.regroup(tail,base,combined);
- check(tail);assert.equal(combined.length,54);assert.equal(combined[47].cards.length,20);
+ check(tail);assert.equal(combined.length,61);assert.equal(combined[47].cards.length,20);
  assert.equal(tail.units[47].pos,9);assert.ok(!tail.units[47].done);
  assert.equal(tail.cards[base[47].cards[0].id].m[0].due,plus(3));
  console.log('All 120 orders, v2.0 transfer, schedule preservation and adding words to the final unit OK.')
@@ -125,7 +127,7 @@ function update(){
  assert.match(E.row(all.get('listing'),5).e[0],/charger/);
  for(const u of base.slice(48))for(const k of [3,5]){
    const bank=u.cards.map(c=>E.norm(E.row(c,k).e.at(-1)));
-   assert.equal(new Set(bank).size,20,u.name);
+   assert.equal(new Set(bank).size,u.cards.length,u.name);
    for(const c of u.cards){
      const {e}=E.row(c,k),t=e.at(-1);
      assert.ok(e[0].replace(t,'').match(/[A-Za-z]/),c.h);
@@ -150,7 +152,7 @@ function update(){
  }
  s.review={q:[{id:'776',i:1},{id:'793',i:1},{id:'805',i:0}],done:0,total:3,ok:0,again:[],draft:'int'};
  const migrated=check(copy(s));
- assert.equal(migrated.layout,23);assert.equal(migrated.review.q[0].i,0);
+ assert.equal(migrated.layout,24);assert.equal(migrated.review.q[0].i,0);
  assert.equal(migrated.review.total,2);assert.equal(migrated.review.draft,'int');
  assert.equal(migrated.cards['776'].m[0].count,6);
  for(const id of ['793','798','805'])assert.equal(migrated.cards[id].m.length,1);
@@ -172,9 +174,65 @@ function update(){
  const original=E.course(raw.filter(u=>!u.added),imported.extra);
  imported.last=48;const inProgress=imported.units[48]=E.begin(original[48]);
  E.jump(inProgress,4);inProgress.draft='custom draft';
- check(imported);assert.equal(imported.last,54);assert.equal(imported.units[54].draft,'custom draft');
+ check(imported);assert.equal(imported.last,61);assert.equal(imported.units[61].draft,'custom draft');
  assert.ok(!imported.units[48]);assert.equal(E.course(raw,imported.extra)[48].cards[0].h,'abundant');
  console.log('2.3 update, old choices, partial units, retired meanings, word coverage and no repeated expansion options OK.')
+}
+
+function update24(){
+ const added=base.slice(54).flatMap(u=>u.cards), byHead=h=>added.find(c=>c.h===h);
+ assert.equal(added.length,131);
+ for(const c of added){
+   const examples=c.s.flatMap(([,es])=>es);
+   assert.ok(c.s.length<=2);
+   const q=E.question(c,0,0,true);
+   const prompts=[...c.s.flatMap(([,es])=>es.slice(0,c.s.length===1?2:1)),E.row(c,3).e,E.row(c,5).e,...q.lines.map(([e])=>e)];
+   assert.equal(new Set(prompts.map(e=>e[0])).size,examples.length,c.h);
+   for(const e of examples){
+     const text=e[0],key=e[2],gap=e.at(-1);
+     assert.ok(gap.includes(key)&&text.indexOf(key)>=text.indexOf(gap),c.h);
+     assert.doesNotMatch((text[text.indexOf(key)-1]||'')+(text[text.indexOf(key)+key.length]||''),/[A-Za-z]/,text)
+   }
+ }
+ for(const [h,answers] of [['apply cream / spread the cream',['apply','spread']],['move it up / push it back',['move','push']]]){
+   let q=E.question(byHead(h),0,0,true);assert.equal(q.kind,'contrast');
+   assert.deepEqual(q.lines.map(([,x])=>x.toLowerCase()),answers)
+ }
+ for(const c of added)assert.doesNotMatch(c.h,/^(restrain|violate|violation|rub in the cream|that was unnecessary)/i);
+ assert.ok(byHead('What’s the extra charge?'));assert.ok(byHead('skid'));
+ for(const h of ['dismiss','dismiss a proposal / dismiss a case']){
+   assert.equal(byHead(h).s.length,2);
+   assert.doesNotMatch(JSON.stringify(byHead(h).s),/notification|уведомлен|отмахн|всерьёз/i)
+ }
+ const s=E.blank();s.layout=23;
+ s.extra=[{name:'Imported',cards:cards.slice(0,32).map((c,i)=>({...c,id:'xmine'+i}))}];
+ const prior=E.course(raw.filter(u=>u.added!==24),s.extra);
+ const done=s.units[3]=E.begin(prior[3]);E.closeUnit(s,prior[3],done,start);E.archive(s,'62');
+ for(const i of [54,55]){
+   const u=s.units[i]=E.begin(prior[i]);E.jump(u,4);u.draft='saved '+i;s.last=i
+ }
+ for(const id of ['518','795']){
+   const c=cards.find(c=>c.id===id);
+   for(const k of [3,5]){
+     const old=c.previousContext[k===3?0:1];
+     assert.deepEqual(E.row(c,k,[old.at(-1)]).e,old);
+     assert.notEqual(E.row(c,k).e[0],old[0])
+   }
+ }
+ const rate=cards.find(c=>c.id==='518');
+ E.enroll(s,rate,start);
+ s.review={q:[{id:rate.id,i:0,seed:1}],total:1,done:0,ok:0,again:[],draft:'refund'};
+ const after=check(copy(s));
+ const t=after.review.q[0];
+ assert.equal(after.review.draft,'refund');
+ assert.equal(E.question(rate,t.i,t.seed,false,t.prompt23).target,'refundable rate');
+ assert.equal(after.last,62);assert.equal(after.layout,24);
+ assert.deepEqual(after.cards,s.cards);assert.deepEqual(after.units[3],done);
+ for(const i of [54,55]){
+   assert.equal(after.units[i],undefined);assert.deepEqual(after.units[i+7],s.units[i]);
+ }
+ assert.deepEqual(check(copy(after)),after);
+ console.log('2.4 expansion, independent senses, saved banks and personal units OK.')
 }
 
 class API{
@@ -225,6 +283,15 @@ async function storage(s){
  await cloud.put(previous,db.base);db=store();await db.load();assert.ok(db.remoteConflict);
  await db.resolve(true);assert.equal(db.state.units[0].pos,9);
  assert.equal(JSON.parse(cold.get(db.key+'.conflict')).state.units[0].pos,10);
+ // If the app closed before receiving a successful Telegram write, comparing
+ // a 2.3 snapshot and its migrated copy must not raise a false conflict.
+ phone();api.k.clear();
+ const former=E.blank();former.layout=23;former.units[3]=E.begin(base[3]);
+ const oldWrite=store();oldWrite.save(former);clearTimeout(oldWrite.timer);
+ await cloud.put(former,'');
+ const migrated=store();await migrated.load();
+ assert.equal(migrated.state.layout,24);assert.ok(!migrated.frozen&&!migrated.dirty);
+ phone();
  const web=new Store(null,check,()=>{});assert.deepEqual(await web.load(),E.blank());
  let one=E.blank();one.units[0]=E.begin(base[0]);one.units[0].pos=7;web.save(one);
  const reloaded=new Store(null,check,()=>{});assert.deepEqual(await reloaded.load(),one);
@@ -234,7 +301,7 @@ async function storage(s){
 function actions(){
  const root={value:'',querySelectorAll:()=>[],dataset:{},close(){this.open=false},showModal(){this.open=true}};
  const ctx={Vocab:E,baseData:raw,assert,structuredClone,crypto,console,setTimeout:()=>1,clearTimeout(){},
-  document:{querySelector:((els={})=>key=>els[key]??={...root})(),addEventListener(){}},window:{addEventListener(){},scrollTo(){}}};
+  document:{querySelector:((els={})=>key=>els[key]??={...root})(),addEventListener(name,fn){this[name]=fn}},window:{addEventListener(){},scrollTo(){}}};
  const code=fs.readFileSync(__dirname+'/app.js','utf8').split('\ninit().catch')[0];
  const exercises=async()=>{
   base=baseData;S=E.blank();index();ready=true;db={save(){},flush(){}};
@@ -242,6 +309,21 @@ function actions(){
    search=query;drawDict();assert.ok($('#words').innerHTML.includes(head))
   }
   search='';
+  // Use the actual input and submit handlers. Keep both drafts across a stage
+  // change and a JSON round trip, then attribute only the second mistake.
+  startUnit(54);changeStage(4);current().pos=current().orders[4].indexOf('1072');go('lesson');
+  for(const [id,value] of [['answer','apply'],['answer2','wrong']]){
+    $('#'+id).value=value;document.input({target:{id,value}})
+  }
+  changeStage(5);S=E.validate(JSON.parse(JSON.stringify(S)),base);index();startUnit(54);changeStage(4);
+  assert.equal(current().draft,'apply');assert.equal(current().draft2,'wrong');
+  assert.ok(app.innerHTML.includes('value="apply"')&&app.innerHTML.includes('value="wrong"'));
+  document.submit({target:{id:'write'},preventDefault(){}});
+  assert.equal(current().feedback.parts.join(','),'yes,no');
+  S=E.validate(JSON.parse(JSON.stringify(S)),base);index();startUnit(54);doNext();
+  assert.equal(current().stats['1072'][1],1);assert.equal(current().stats['1072'][0],undefined);
+  assert.equal(current().draft2,'');
+  S=E.blank();index();
   // Restore a v2.1 Unit 04 session with a missing fifth answer. No native
   // picker state is consulted, including on undo and on cross-stage resume.
   const unit=units[3],source=E.begin(unit);
@@ -366,6 +448,14 @@ function actions(){
        assert.equal(tracks().length,0);
        answer(true);assert.deepEqual(tracks(),expected);undo()
      }
+     if(q.kind==='contrast'){
+       assert.ok(app.innerHTML.includes('id="answer2"'));
+       $('#answer').value=q.target;$('#answer2').value='';answer();assert.equal(U.feedback,null);
+       $('#answer2').value='wrong';answer();assert.equal(U.feedback.parts.join(','),'yes,no');
+       assert.deepEqual(tracks(),expected);undo();
+       answer(true);assert.equal(U.feedback.parts.join(','),'no,no');undo();
+       $('#answer2').value=q.lines[1][1]
+     }
      $('#answer').value=q.target;answer();assert.equal(U.feedback.result,'yes');
      assert.deepEqual(tracks(),expected,c.h);
      assert.equal((app.innerHTML.match(/aria-label="Прослушать предложение/g)||[]).length,q.lines.length)
@@ -388,11 +478,11 @@ function actions(){
   await action('restore:'+t.id);assert.ok(!ar(t.id));
   const lines=Array.from({length:21},(_,i)=>'zexample'+i+' | пример | A [zexample'+i+']. | Пример.').join('\n');
   const extra=buildExtra(prepare(lines),list);assert.equal(extra.length,2);
-  const beforeImport=units;S.extra=extra;index();E.regroup(S,beforeImport,units);assert.equal(list.length,1090);
-  assert.equal(units[48].cards[0].h,'abundant');assert.ok(S.units[53].done);assert.equal(units[54].cards.length,10);
+  const beforeImport=units;S.extra=extra;index();E.regroup(S,beforeImport,units);assert.equal(list.length,1221);
+  assert.equal(units[48].cards[0].h,'abundant');assert.ok(S.units[60].done);assert.equal(units[61].cards.length,10);
   E.validate(S,base);
-  console.log('Played through all stages of 54 units, pairs, undo, review, archive and import in the controller test.')
+  console.log('Played through all stages of 61 units, pairs, undo, review, archive and import in the controller test.')
  };
  return vm.runInNewContext(code+'\n('+exercises.toString()+')()',ctx)
 }
-(async()=>{navigation();update();const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});
+(async()=>{navigation();update();update24();const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});
