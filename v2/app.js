@@ -492,7 +492,7 @@ function settings(){
  btn('export','Скачать прогресс')+btn('clipboard','Скопировать прогресс','link center')+
  (!db.frozen?btn('import','Открыть файл прогресса','secondary')+btn('paste','Вставить копию','secondary')+btn('backup','Предыдущая копия','link center')+(old?btn('old','Перенести старый профиль','link center'):''):'')+'</section>'+
  (!db.frozen?'<section class="panel"><h2>Уже проходил уроки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых уроков. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные уроки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Личные слова дополнят неполный урок до 20. Затем появятся новые уроки в конце списка.</p>'+btn('add','Добавить слова','secondary')+'</section>':'')+
- '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.4 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
+ '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.5 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
 }
 let pending=null, fileMode='',newPacks=[],prior=[];
 function recognize(){
@@ -734,7 +734,7 @@ async function init(){
  try{
   if(tg?.initData){tg.ready();tg.expand();tg.BackButton?.onClick(exitLesson);if(tg.isVersionAtLeast('6.1'))tg.setHeaderColor('#0c1120')}
  }catch{}
- let res=await fetch('vocab.json?v=240');if(!res.ok)throw Error('Словарь недоступен');
+ let res=await fetch('vocab.json?v=250');if(!res.ok)throw Error('Словарь недоступен');
  base=await res.json();
  db=new VTStore.Store(tg,x=>E.validate(x,base),syncUI);
  S=await db.load();index();

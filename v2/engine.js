@@ -8,7 +8,8 @@ const Vocab = (() => {
  const diff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
  const norm=s=>String(s).toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').replace(/[\s.,!?…;:]+$/,'');
  const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
- const blank=()=>({v:2,layout:24,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
+ const layout=25;
+ const blank=()=>({v:2,layout,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
  function state(S,id){return S.cards[id]??={a:false,seen:false,m:[]}}
  function meaning(S,id,i){return state(S,id).m[i]??={level:0,miss:0,count:0,log:[]}}
  function enroll(S,c,d=today()){
@@ -219,7 +220,7 @@ const Vocab = (() => {
      const target=[history.get(lastId),prior,...from].find(v=>v&&from.includes(v)&&u.pages[v.stage]);
      u.stage=6;jump(u,target?.stage||stages.find(k=>u.pages[k]),false)
    }
-   s.units=units;if(last!==undefined)s.last=last;s.layout=24;
+   s.units=units;if(last!==undefined)s.last=last;s.layout=layout;
    return s
  }
  function spell(answer,expected){
@@ -382,7 +383,7 @@ const Vocab = (() => {
      }
    }
    if(s.layout==null)regroup(s,source,catalog);
-   s.layout=24;
+   s.layout=layout;
  }
  const validId=x=>typeof x==='string'&&/^(?:\d+|x[a-z0-9_]+)$/.test(x);
  function validate(S,base){
@@ -404,10 +405,10 @@ const Vocab = (() => {
    }
    const catalog=course(base,S.extra);
    const first=S.review?.q?.[0];
-   if(S.layout!==24&&['518','795'].includes(first?.id))first.prompt23=true;
+   if((S.layout==null||S.layout<24)&&['518','795'].includes(first?.id))first.prompt23=true;
    if(S.layout==null||S.layout===21)update23(S,base,ids,catalog);
-   else if(S.layout===23){shiftImports(S,base,23);S.layout=24}
-   if(S.layout!==24)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
+   else if(S.layout===23||S.layout===24){shiftImports(S,base,S.layout);S.layout=layout}
+   if(S.layout!==layout)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
    for(let [k,r] of Object.entries(S.cards)){
     if(!ids.has(k)||!Array.isArray(r.m))throw Error('Нет исходного слова');
     r.m.forEach((m,i)=>{if(m&&(!ids.get(k).s[i]||!mOK(m)))throw Error('Повреждена история')})

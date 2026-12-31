@@ -7,9 +7,9 @@ const raw=require('./vocab.json'),base=E.course(raw),cards=base.flatMap(u=>u.car
 const start='2026-12-28',plus=n=>E.plus(start,n),copy=structuredClone;
 function training(){
  const s=check(E.blank()),kinds=new Map();
- assert.equal(cards.length,1200);
+ assert.equal(cards.length,1254);
  const examples=cards.flatMap(c=>c.s.flatMap(([g,es])=>es));
- assert.equal(examples.length,5355);
+ assert.equal(examples.length,5632);
  assert.equal(new Set(examples.map(e=>e[0])).size,examples.length);
  for(let [en,ru] of examples){assert.match(en,/[A-Za-z]/);assert.match(ru,/[А-Яа-яЁё]/)}
  for(let [i,u] of base.entries()){
@@ -35,7 +35,7 @@ function training(){
   E.closeUnit(s,u,U,start);
  }
  assert.equal(kinds.size,4);assert.equal(E.due(s,cards,plus(2)).length,0);
- assert.equal(E.due(s,cards,plus(3)).length,1434);
+ assert.equal(E.due(s,cards,plus(3)).length,1495);
  let id=cards[0].id,m=s.cards[id].m[0];
  assert.equal(E.grade(s,id,0,'yes',plus(2)),false);
  let d=0;
@@ -53,13 +53,13 @@ function training(){
  assert.equal(E.spell('  It’s  NICE! ','it\'s nice'),'yes');assert.equal(E.spell('recievED','received'),'typo');
  assert.equal(E.spell('bid','bad'),'no');assert.equal(E.spell('','everything'),'no');
  assert.throws(()=>check({...s,days:{foo:'broken'}}));
- console.log(base.length+' packs, '+cards.length+' cards, 1434 meanings. Modes',Object.fromEntries(kinds));
+ console.log(base.length+' packs, '+cards.length+' cards, 1495 meanings. Modes',Object.fromEntries(kinds));
  return check(s)
 }
 function navigation(){
- assert.deepEqual(base.map(u=>u.cards.length),[...Array(47).fill(20),9,...Array(12).fill(20),11]);
+ assert.deepEqual(base.map(u=>u.cards.length),[...Array(47).fill(20),9,...Array(12).fill(20),11,20,20,14]);
  assert.deepEqual(cards.map(c=>c.id).sort(),raw.flatMap(u=>u.cards.map(c=>c.id)).sort());
- assert.equal(new Set(cards.map(c=>c.id)).size,1200);
+ assert.equal(new Set(cards.map(c=>c.id)).size,1254);
  assert.equal(raw.filter((u,i)=>!u.added&&u.cards.length===20&&u.cards.some((c,j)=>base[i].cards[j].id!==c.id)).length,0);
  const permutations=xs=>xs.length?xs.flatMap(k=>permutations(xs.filter(j=>j!==k)).map(rem=>[k,...rem])):[[]];
  for(let order of permutations(E.stages)){
@@ -104,7 +104,7 @@ function navigation(){
  const next=Array.from({length:11},(_,i)=>({...cards[i],id:'xnext'+i}));
  const tail=E.blank(),t=tail.units[47]=E.begin(base[47]);E.closeUnit(tail,base[47],t,start);
  tail.extra=[{name:'new',cards:next}];const combined=E.course(raw,tail.extra);E.regroup(tail,base,combined);
- check(tail);assert.equal(combined.length,61);assert.equal(combined[47].cards.length,20);
+ check(tail);assert.equal(combined.length,64);assert.equal(combined[47].cards.length,20);
  assert.equal(tail.units[47].pos,9);assert.ok(!tail.units[47].done);
  assert.equal(tail.cards[base[47].cards[0].id].m[0].due,plus(3));
  console.log('All 120 orders, v2.0 transfer, schedule preservation and adding words to the final unit OK.')
@@ -152,7 +152,7 @@ function update(){
  }
  s.review={q:[{id:'776',i:1},{id:'793',i:1},{id:'805',i:0}],done:0,total:3,ok:0,again:[],draft:'int'};
  const migrated=check(copy(s));
- assert.equal(migrated.layout,24);assert.equal(migrated.review.q[0].i,0);
+ assert.equal(migrated.layout,25);assert.equal(migrated.review.q[0].i,0);
  assert.equal(migrated.review.total,2);assert.equal(migrated.review.draft,'int');
  assert.equal(migrated.cards['776'].m[0].count,6);
  for(const id of ['793','798','805'])assert.equal(migrated.cards[id].m.length,1);
@@ -174,14 +174,14 @@ function update(){
  const original=E.course(raw.filter(u=>!u.added),imported.extra);
  imported.last=48;const inProgress=imported.units[48]=E.begin(original[48]);
  E.jump(inProgress,4);inProgress.draft='custom draft';
- check(imported);assert.equal(imported.last,61);assert.equal(imported.units[61].draft,'custom draft');
+ check(imported);assert.equal(imported.last,64);assert.equal(imported.units[64].draft,'custom draft');
  assert.ok(!imported.units[48]);assert.equal(E.course(raw,imported.extra)[48].cards[0].h,'abundant');
  console.log('2.3 update, old choices, partial units, retired meanings, word coverage and no repeated expansion options OK.')
 }
 
 function update24(){
  const added=base.slice(54).flatMap(u=>u.cards), byHead=h=>added.find(c=>c.h===h);
- assert.equal(added.length,131);
+ assert.equal(added.length,185);
  for(const c of added){
    const examples=c.s.flatMap(([,es])=>es);
    assert.ok(c.s.length<=2);
@@ -206,7 +206,7 @@ function update24(){
  }
  const s=E.blank();s.layout=23;
  s.extra=[{name:'Imported',cards:cards.slice(0,32).map((c,i)=>({...c,id:'xmine'+i}))}];
- const prior=E.course(raw.filter(u=>u.added!==24),s.extra);
+ const prior=E.course(raw.filter(u=>!u.added||u.added<24),s.extra);
  const done=s.units[3]=E.begin(prior[3]);E.closeUnit(s,prior[3],done,start);E.archive(s,'62');
  for(const i of [54,55]){
    const u=s.units[i]=E.begin(prior[i]);E.jump(u,4);u.draft='saved '+i;s.last=i
@@ -226,15 +226,48 @@ function update24(){
  const t=after.review.q[0];
  assert.equal(after.review.draft,'refund');
  assert.equal(E.question(rate,t.i,t.seed,false,t.prompt23).target,'refundable rate');
- assert.equal(after.last,62);assert.equal(after.layout,24);
+ assert.equal(after.last,65);assert.equal(after.layout,25);
  assert.deepEqual(after.cards,s.cards);assert.deepEqual(after.units[3],done);
  for(const i of [54,55]){
-   assert.equal(after.units[i],undefined);assert.deepEqual(after.units[i+7],s.units[i]);
+   assert.equal(after.units[i],undefined);assert.deepEqual(after.units[i+10],s.units[i]);
  }
  assert.deepEqual(check(copy(after)),after);
  console.log('2.4 expansion, independent senses, saved banks and personal units OK.')
 }
 
+function update25(){
+ const prior=raw.filter(u=>u.added!==25);
+ const fresh=raw.filter(u=>u.added===25).flatMap(u=>u.cards);
+ const byHead=h=>fresh.find(c=>c.h===h);
+ assert.equal(fresh.length,54);
+ assert.deepEqual(fresh.filter(c=>c.s.length===2).map(c=>c.h).sort(),
+  ['rash','airtight','a splash','relentless','nag','passable','void'].sort());
+ for(const c of fresh){
+   for(const [,examples] of c.s)assert.equal(examples.length,c.s.length===2?3:5);
+   if(c.s.length===2)assert.equal(E.question(c,0,0,true).kind,'double');
+ }
+ for(const name of ['a trunk','a rep','stray','jam','reconcile','a pinch','yield','stone-cold','make a splash','You’re missing…'])
+   assert.equal(byHead(name).s.length,1);
+ assert.equal(E.row(byHead('You’re missing…'),3).e.at(-1),'You’re missing');
+ const s=E.blank();s.layout=24;
+ s.extra=[{name:'Personal',cards:cards.slice(0,33).map((c,i)=>({...c,id:'xown'+i}))}];
+ const old=E.course(prior,s.extra);
+ for(const i of [3,47,60,61,62]){
+  const u=s.units[i]=E.begin(old[i]);E.jump(u,3);
+  u.bank=old[i].cards.map(c=>E.row(c,3).e.at(-1));
+  u.choices[u.orders[3][0]]=u.bank[0];E.jump(u,4);u.draft='answer '+i
+ }
+ E.closeUnit(s,old[3],s.units[3],start);
+ E.archive(s,'62');s.last=62;
+ s.review={q:[{id:old[3].cards[0].id,i:0,seed:1}],total:1,done:0,ok:0,again:[],draft:'ref'};
+ const converted=check(copy(s));
+ assert.equal(converted.last,65);assert.equal(converted.layout,25);
+ for(const i of [3,47,60,61,62])assert.deepEqual(converted.units[i<61?i:i+3],s.units[i]);
+ for(const i of [61,62,63])assert.equal(converted.units[i],undefined);
+ assert.deepEqual(converted.review,s.review);assert.deepEqual(converted.cards,s.cards);
+ assert.deepEqual(check(copy(converted)),converted);
+ console.log('2.5 update, archived cards, drafts, active review, personal lessons and new contexts OK.');
+}
 class API{
  constructor(){this.k=new Map()}
  getItems(keys,cb){if(this.off)return cb('offline');cb(null,Object.fromEntries(keys.filter(k=>this.k.has(k)).map(k=>[k,this.k.get(k)])))}
@@ -290,7 +323,7 @@ async function storage(s){
  const oldWrite=store();oldWrite.save(former);clearTimeout(oldWrite.timer);
  await cloud.put(former,'');
  const migrated=store();await migrated.load();
- assert.equal(migrated.state.layout,24);assert.ok(!migrated.frozen&&!migrated.dirty);
+ assert.equal(migrated.state.layout,25);assert.ok(!migrated.frozen&&!migrated.dirty);
  phone();
  const web=new Store(null,check,()=>{});assert.deepEqual(await web.load(),E.blank());
  let one=E.blank();one.units[0]=E.begin(base[0]);one.units[0].pos=7;web.save(one);
@@ -478,11 +511,11 @@ function actions(){
   await action('restore:'+t.id);assert.ok(!ar(t.id));
   const lines=Array.from({length:21},(_,i)=>'zexample'+i+' | пример | A [zexample'+i+']. | Пример.').join('\n');
   const extra=buildExtra(prepare(lines),list);assert.equal(extra.length,2);
-  const beforeImport=units;S.extra=extra;index();E.regroup(S,beforeImport,units);assert.equal(list.length,1221);
-  assert.equal(units[48].cards[0].h,'abundant');assert.ok(S.units[60].done);assert.equal(units[61].cards.length,10);
+  const beforeImport=units;S.extra=extra;index();E.regroup(S,beforeImport,units);assert.equal(list.length,1275);
+  assert.equal(units[48].cards[0].h,'abundant');assert.ok(S.units[63].done);assert.equal(units[64].cards.length,10);
   E.validate(S,base);
-  console.log('Played through all stages of 61 units, pairs, undo, review, archive and import in the controller test.')
+  console.log('Played through all stages of 64 units, pairs, undo, review, archive and import in the controller test.')
  };
  return vm.runInNewContext(code+'\n('+exercises.toString()+')()',ctx)
 }
-(async()=>{navigation();update();update24();const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});
+(async()=>{navigation();update();update24();update25();const s=training();await storage(s);await actions()})().catch(e=>{console.error(e.stack);process.exitCode=1});
