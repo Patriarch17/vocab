@@ -8,7 +8,7 @@ const Vocab = (() => {
  const diff=(a,b)=>Math.round((Date.parse(b)-Date.parse(a))/86400000);
  const norm=s=>String(s).toLowerCase().trim().replace(/[’‘]/g,"'").replace(/[‐‑–—]/g,'-').replace(/\s+/g,' ').replace(/[\s.,!?…;:]+$/,'');
  const mix=a=>{a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
- const layout=25;
+ const layout=26;
  const blank=()=>({v:2,layout,extra:[],units:{},cards:{},days:{},prefs:{},review:null,updated:0});
  function state(S,id){return S.cards[id]??={a:false,seen:false,m:[]}}
  function meaning(S,id,i){return state(S,id).m[i]??={level:0,miss:0,count:0,log:[]}}
@@ -89,6 +89,7 @@ const Vocab = (() => {
  }
  function amendPages(u,id,adding=false,head=''){
    initStages(u);
+   if(!adding&&u.resumeRecall===id)delete u.resumeRecall;
    const belongs=u.orders[1].includes(id);
    if(adding&&!belongs)for(const k of stages)u.orders[k].push(id);
    for(let k of stages){
@@ -242,6 +243,10 @@ const Vocab = (() => {
  }
  function question(c,i=0,n=0,initial=false,previous=false){
    let arr=c.s[i][1],multi=c.s.length>1;
+   // Resume a prompt that was already open when the vocabulary changed.
+   if(previous&&c.previousExamples){
+     return question({h:c.key,s:[[c.s[i][0],c.previousExamples]]},0,n,initial)
+   }
    // The three original examples of the two revised cards follow the new ones.
    // Finish a review that was already on screen with its original prompt.
    if(previous&&!initial&&['518','795'].includes(c.id)){
@@ -406,8 +411,16 @@ const Vocab = (() => {
    const catalog=course(base,S.extra);
    const first=S.review?.q?.[0];
    if((S.layout==null||S.layout<24)&&['518','795'].includes(first?.id))first.prompt23=true;
+   if(S.layout==null||S.layout<26){
+     if(ids.get(first?.id)?.previousExamples)first.prompt25=true;
+     for(const u of Object.values(S.units)){
+       const page=u.stage===4?u:u.pages?.[4];
+       const id=page&&u.orders?.[4]?.[page.pos];
+       if(id==='745')u.resumeRecall=id
+     }
+   }
    if(S.layout==null||S.layout===21)update23(S,base,ids,catalog);
-   else if(S.layout===23||S.layout===24){shiftImports(S,base,S.layout);S.layout=layout}
+   else if([23,24,25].includes(S.layout)){shiftImports(S,base,S.layout);S.layout=layout}
    if(S.layout!==layout)throw Error('Обнови тренажёр, чтобы открыть эту копию.');
    for(let [k,r] of Object.entries(S.cards)){
     if(!ids.has(k)||!Array.isArray(r.m))throw Error('Нет исходного слова');

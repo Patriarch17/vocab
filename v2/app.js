@@ -215,6 +215,7 @@ function advance(){
  }
  if(U.stage===3||U.stage===5)nextStage();
  else{
+   if(U.stage===4)delete U.resumeRecall;
    U.pos++;Object.assign(U,{feedback:null,options:null,hint:false,draft:'',draft2:''});normalizeUnit(idx)
  }
  save();go('lesson')
@@ -243,7 +244,7 @@ function lesson(){
    let f=U.feedback;
    h+='<p class="sub">Выбери английский эквивалент</p><h2 class="space">'+H(primary(c))+'</h2>'+U.options.map(k=>btn('pick:'+k,H(card(k).h),'opt '+(f?k===id?'good':f.chosen===k?'wrong':'':''),f?'disabled':'')).join('');
    if(f)h+=feedback(f,c,'next')
- }else h+=typed(U,c,E.question(c,0,0,true),0,'next');
+ }else h+=typed(U,c,quizInfo().q,0,'next');
  return h+'</section>'
 }
 // The saved choice is also the displayed answer. No mutable <option> indices on iOS.
@@ -340,7 +341,7 @@ function answerField(id,value,label){
  return '<input id="'+id+'" class="space" aria-label="'+label+'" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="180" placeholder="Введи ответ…" value="'+H(value||'')+'">'
 }
 function typed(obj,c,q,i,next){
- let title={write:'Впиши слово или фразу',piece:'Восстанови часть выражения',double:'Один ответ для двух пропусков',contrast:'Два разных глагола'}[q.kind],f=obj.feedback;
+ let title={write:'Впиши слово или фразу',piece:'Восстанови часть выражения',double:'Один ответ для двух пропусков',contrast:'Восстанови оба пропуска'}[q.kind],f=obj.feedback;
  const contrast=q.kind==='contrast';
  let lines=q.lines.map(([e,a],n)=>{
    const sentence='<p class="sentence" lang="en">'+fragment(e,a,!f)+'</p>';
@@ -396,7 +397,7 @@ function quizInfo(){
  let R=quizObj(),learn=view==='lesson',t=learn?{id:R.orders[4][R.pos],i:0}:R.q[0],c=card(t.id);
  let m=S.cards[t.id]?.m[t.i];
  let n=t.seed??m?.count??0;
- return {R,t,c,q:E.question(c,t.i,n,learn,t.prompt23),m}
+ return {R,t,c,q:E.question(c,t.i,n,learn,learn?R.resumeRecall===t.id:t.prompt23||t.prompt25),m}
 }
 function reviewView(){
  let {R,t,c,q}=quizInfo(),live=view==='review';
@@ -492,7 +493,7 @@ function settings(){
  btn('export','Скачать прогресс')+btn('clipboard','Скопировать прогресс','link center')+
  (!db.frozen?btn('import','Открыть файл прогресса','secondary')+btn('paste','Вставить копию','secondary')+btn('backup','Предыдущая копия','link center')+(old?btn('old','Перенести старый профиль','link center'):''):'')+'</section>'+
  (!db.frozen?'<section class="panel"><h2>Уже проходил уроки?</h2><p class="sub">Если старая история пропала, можно сразу перейти к повторению знакомых уроков. Баллы за прошлые ответы не начисляются.</p>'+btn('recognize','Отметить пройденные уроки','secondary')+'</section><section class="panel"><h2>Добавление слов</h2><p class="sub">Личные слова дополнят неполный урок до 20. Затем появятся новые уроки в конце списка.</p>'+btn('add','Добавить слова','secondary')+'</section>':'')+
- '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.5 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
+ '<section class="panel"><h2>Правила повторений</h2><p class="sub">После завершения урока · 3, 7, 14, 30, 60, 120 и 240 дней между проверками. У каждого значения отдельный график.</p><p class="sub">Ошибка — ещё одна попытка в этой серии и проверка завтра. Подсказка — через 2 дня, опечатка — через 3. Пропуск дня не считается ошибкой.</p><p class="sub">Vocab Trainer 2.6 · '+list.length+' слов и выражений · '+units.length+' уроков</p></section>'
 }
 let pending=null, fileMode='',newPacks=[],prior=[];
 function recognize(){
@@ -734,7 +735,7 @@ async function init(){
  try{
   if(tg?.initData){tg.ready();tg.expand();tg.BackButton?.onClick(exitLesson);if(tg.isVersionAtLeast('6.1'))tg.setHeaderColor('#0c1120')}
  }catch{}
- let res=await fetch('vocab.json?v=250');if(!res.ok)throw Error('Словарь недоступен');
+ let res=await fetch('vocab.json?v=260');if(!res.ok)throw Error('Словарь недоступен');
  base=await res.json();
  db=new VTStore.Store(tg,x=>E.validate(x,base),syncUI);
  S=await db.load();index();
